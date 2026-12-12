@@ -1,0 +1,111 @@
+# MOVO — accessible outdoor-to-indoor navigation
+
+A React + Vite + Tailwind CSS application with Three.js indoor maps, a mobility-aware graph engine, and optional Express/PostgreSQL or Supabase storage. Built from the supplied `MBTA_GTFS.zip`, not invented Howrah floor plans.
+
+## Run locally
+
+Requires Node.js 22 and Python 3.10+ for the GTFS importer.
+
+```powershell
+cd D:\MOVO\movo
+npm.cmd install
+npm.cmd run dev:full
+```
+
+Open the Vite URL (normally http://127.0.0.1:5173). `npm.cmd run dev` runs the frontend by itself. Without a working backend/database it uses the bundled indoor graphs. Production builds use bundled data unless browser-safe Supabase settings are configured.
+
+```powershell
+npm.cmd test
+npm.cmd run build
+npm.cmd run preview
+```
+
+## Included behavior
+
+- Four imported venues: South Station, Back Bay, North Station, Harvard. 393 nodes and 1,989 directed pathways from the supplied MBTA archive.
+- Wheelchair, limited-walking, visual-impairment, and unrestricted mobility profiles. Escort preference is recorded in-session; no assistance booking is made.
+- Drop-off candidate ranking combines estimated road time and weighted indoor time/distance. Destinations and profiles can select different entrances.
+- Directed pathway graph search with step, width, slope, closed-facility, and walking-distance constraints. Pareto labels preserve feasible shorter-distance paths when the quickest path exceeds the walking limit. Visual-impairment profiles prefer known tactile paths; this feed does not verify tactile coverage.
+- Two-dimensional and Three.js multi-level pathway schematics; selectable levels; mouse/touch rotation and zoom in 3D.
+- Demo cab journey transitions automatically to checkpoint-based indoor instructions. Pause, resume, advance, reset, and replay controls; manual checkpoint IDs or decoded QR values update position on the selected route.
+- English, Hindi, and Bengali primary interface text and instructions. Source place names remain unchanged. Browser text-to-speech depends on installed voices. High contrast, large text, keyboard controls, dialog focus management, reduced-motion CSS, and live announcements.
+- Import/export versioned venue JSON. Imports are session-only and validated before replacing a venue.
+- Elevator outage simulation, strict known-accessibility mode, and designated-drop-off-only mode.
+
+## What is simulated or unverified
+
+The road leg is a distance/time estimate using geodesic distance × 1.3 and 6.7 m/s. Its drawn line is illustrative, not actual road geometry or driving directions. No road-routing API is configured in the supplied environment.
+
+GTFS entrances are demo vehicle drop-off candidates, not verified legal curbside bays. Every imported bay has `designated: false`; only change this after validation. Indoor geometry is derived from GTFS node coordinates and level indices, not a surveyed architectural floor plan. Three.js separates levels visually; the vertical scale is illustrative.
+
+No live elevator status, BLE/Wi-Fi localization, QR-camera scanning, staff booking, or live traffic integration is claimed. QR values can be entered after external decoding. Facility status is `unknown` unless supplied. Missing width, slope, tactile, and status attributes are disclosed. Strict mode rejects unknown critical values; it may produce no route with this feed. Estimated distances are flagged. Elevator distance is zero when not supplied; its time is sourced or estimated at 45 seconds. Place/sign-based instructions avoid fabricating turns when no surveyed geometry exists.
+
+The feed reports validity through 2026-12-12. Update it before real-world evaluation; facility availability and curbside legality still need verification.
+
+## Add or replace data
+
+Import selected GTFS stations:
+
+```powershell
+python scripts/import_gtfs.py ../MBTA_GTFS.zip --stations place-sstat place-bbsta place-north place-harsq
+python scripts/import_gtfs.py path/to/new-feed.zip --all
+```
+
+`--all` replaces `public/data/venues.json` with all stations containing pathways. Use `--out path/to/file.json` to keep a separate output. No application code changes are needed. Rebuild to update deployed bundled data.
+
+For a hospital, mall, or another custom venue, export an existing venue from **Venue data**, follow the schema below, and import the new JSON. Multiple venues can be represented as an array. Use unique node, edge, drop-off, and venue IDs. `platform` is the generic destination node type and can represent a room, ward, or gate.
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "hospital-a",
+  "name": "Hospital A",
+  "city": "Kolkata",
+  "lat": 22.57,
+  "lon": 88.36,
+  "nodes": [
+    {"id":"gate-a","name":"Gate A","kind":"entrance","lat":22.57,"lon":88.36,"level":0,"levelName":"Ground","wheelchair":true},
+    {"id":"opd-b","name":"OPD B","kind":"platform","lat":22.5701,"lon":88.36,"level":0,"levelName":"Ground","wheelchair":true}
+  ],
+  "edges": [
+    {"id":"corridor-a","source":"gate-a","target":"opd-b","mode":1,"bidirectional":true,"length":12,"width":1.5,"slope":0,"tactile":true,"status":"open","sign":"OPD B"}
+  ],
+  "dropoffs": [
+    {"id":"bay-a","nodeId":"gate-a","name":"Accessible bay A","lat":22.57,"lon":88.36,"designated":true,"accessible":true,"roadDelaySeconds":0}
+  ]
+}
+```
+
+GTFS pathway modes: 1 walkway (including ramps tagged with slope), 2 stairs, 3 moving sidewalk, 4 escalator, 5 elevator, 6 fare gate, 7 exit gate. Distances and widths are metres, time is seconds, slope is rise/run, lat/lon are geographic degrees. `null` means unknown, never verified. Set `facilityId` consistently across both directions of an elevator to support outages. Closed edges are excluded. Optional `wheelchairLength` and `wheelchairSeconds` take precedence for step-free profiles. Keep levels numeric, and provide a human-readable `levelName`.
+
+## PostgreSQL / Supabase
+
+The existing parent `.env` contains a server-side `DATABASE_URL`, not Supabase browser credentials. It is read only by the Node backend and seed script. It is never included in the Vite bundle. `.env` files are ignored by Git. No automatic migration runs on application start.
+
+For PostgreSQL, set `DATABASE_URL` in `movo/.env` or the existing parent `.env`. For providers requiring TLS, set `DATABASE_SSL=true`; certificate verification remains enabled. After verifying the database target:
+
+```powershell
+npm.cmd run db:seed
+npm.cmd run dev:full
+```
+
+Seeding is transactional and upserts imported graphs into `public.movo_venues`. Existing rows retain their publication state on update. The Node API returns bundled data with a visible source note when the database is unavailable or empty. Endpoints: `GET /api/health`, `GET /api/venues`, `POST /api/route` with `{venueId,target,profile,pickup:{lat,lon},options:{blocked,strict,designatedOnly,maxDistance}}`.
+
+For hosted Supabase, run `supabase/schema.sql` in the SQL editor, then import records through a trusted admin or server. Each row has `id`, `name`, the full `graph` JSON, and `published=true`. Set only these **public** build variables and rebuild:
+
+```dotenv
+VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLIC_PUBLISHABLE_OR_ANON_KEY
+```
+
+The schema enables Row Level Security. Browser clients can select only published venues and have no insert/update/delete policy. Never put a service-role key, database password, or secret key in a `VITE_` variable. The static Sites preview does not host the local Express server; it uses bundled data or the optional Supabase Data API.
+
+## Sources
+
+- Indoor data: the supplied MBTA GTFS archive, with its publisher/version retained per venue.
+- [GTFS pathways](https://gtfs.org/getting-started/features/pathways/)
+- [MBTA GTFS extensions](https://github.com/mbta/gtfs-documentation/blob/master/reference/gtfs.md)
+- [Supabase data security](https://supabase.com/docs/guides/database/secure-data)
+- [Tailwind with Vite](https://tailwindcss.com/docs/installation/using-vite)
+
+The source is organized under `src/lib` (routing, data, translations), `src/components` (maps), `server` (API/database), `scripts` (import/seed), and `tests` (routing regression tests).
