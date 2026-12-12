@@ -1,4 +1,6 @@
 import {test,expect} from '@playwright/test';
+import {mockRoads} from './osm-fixture';
+test.beforeEach(async({page})=>{await mockRoads(page);});
 test('planner, driver-to-indoor transition, checkpoint arrival, and 3D map',async({page})=>{
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto('/');await expect(page.getByRole('heading',{name:'Your recommended route'})).toBeVisible();

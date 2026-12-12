@@ -1,6 +1,6 @@
 # MOVO — accessible outdoor-to-indoor navigation
 
-A React + Vite + Tailwind CSS application with Three.js indoor maps, a mobility-aware graph engine, and optional Express/PostgreSQL or Supabase storage. Built from the supplied `MBTA_GTFS.zip`, not invented Howrah floor plans.
+A React + Vite + Tailwind CSS application with Leaflet/OpenStreetMap street maps, OSRM driving routes, Three.js indoor maps, a mobility-aware graph engine, and optional Express/PostgreSQL or Supabase storage. Built from the supplied `MBTA_GTFS.zip`, not invented Howrah floor plans.
 
 ## Run locally
 
@@ -24,9 +24,9 @@ npm.cmd run preview
 
 - Four imported venues: South Station, Back Bay, North Station, Harvard. 393 nodes and 1,989 directed pathways from the supplied MBTA archive.
 - Wheelchair, limited-walking, visual-impairment, and unrestricted mobility profiles. Escort preference is recorded in-session; no assistance booking is made.
-- Drop-off candidate ranking combines estimated road time and weighted indoor time/distance. Destinations and profiles can select different entrances.
+- Drop-off candidate ranking combines OSRM road-network travel time and weighted indoor time/distance. A road travel-time matrix compares entrance approaches before requesting the winning route's full geometry and driving instructions. Destinations and profiles can select different entrances.
 - Directed pathway graph search with step, width, slope, closed-facility, and walking-distance constraints. Pareto labels preserve feasible shorter-distance paths when the quickest path exceeds the walking limit. Visual-impairment profiles prefer known tactile paths; this feed does not verify tactile coverage.
-- Two-dimensional and Three.js multi-level pathway schematics; selectable levels; mouse/touch rotation and zoom in 3D.
+- OpenStreetMap tiles with attribution, pan/zoom, GPS pickup, map selection, and coordinate entry. Indoor GTFS pathways overlay the geographic map with selectable levels. Three.js provides a separate multi-level schematic with rotation and zoom.
 - Demo cab journey transitions automatically to checkpoint-based indoor instructions. Pause, resume, advance, reset, and replay controls; manual checkpoint IDs or decoded QR values update position on the selected route.
 - English, Hindi, and Bengali primary interface text and instructions. Source place names remain unchanged. Browser text-to-speech depends on installed voices. High contrast, large text, keyboard controls, dialog focus management, reduced-motion CSS, and live announcements.
 - Import/export versioned venue JSON. Imports are session-only and validated before replacing a venue.
@@ -34,11 +34,36 @@ npm.cmd run preview
 
 ## What is simulated or unverified
 
-The road leg is a distance/time estimate using geodesic distance × 1.3 and 6.7 m/s. Its drawn line is illustrative, not actual road geometry or driving directions. No road-routing API is configured in the supplied environment.
+The road leg uses OSRM driving geometry, distance, travel time, and instructions from OpenStreetMap data. Times do not include live traffic. The default pickups are clearly marked examples; use GPS, map selection, or coordinates for your own pickup. GPS is requested only when the location button is pressed and sets pickup without continuous tracking.
+
+The vehicle animation remains a simulation, now following the returned road geometry. No made-up road line replaces a failed route request. Loading/error states clear stale routes; unreachable entrances are excluded. Pickup points must snap within 250 m of a drivable road; entrance approaches must snap within 80 m. Dashed amber lines represent unverified gaps from selected coordinates to road endpoints, not computed pedestrian paths. Those gaps are excluded from journey time. Curbside stopping legality and accessible curb-to-door movement need separate verification.
 
 GTFS entrances are demo vehicle drop-off candidates, not verified legal curbside bays. Every imported bay has `designated: false`; only change this after validation. Indoor geometry is derived from GTFS node coordinates and level indices, not a surveyed architectural floor plan. Three.js separates levels visually; the vertical scale is illustrative.
 
-No live elevator status, BLE/Wi-Fi localization, QR-camera scanning, staff booking, or live traffic integration is claimed. QR values can be entered after external decoding. Facility status is `unknown` unless supplied. Missing width, slope, tactile, and status attributes are disclosed. Strict mode rejects unknown critical values; it may produce no route with this feed. Estimated distances are flagged. Elevator distance is zero when not supplied; its time is sourced or estimated at 45 seconds. Place/sign-based instructions avoid fabricating turns when no surveyed geometry exists.
+No live elevator status, continuous GPS guidance, BLE/Wi-Fi localization, QR-camera scanning, staff booking, or live traffic integration is claimed. QR values can be entered after external decoding. Facility status is `unknown` unless supplied. Missing width, slope, tactile, and status attributes are disclosed. Strict mode rejects unknown critical values; it may produce no route with this feed. Estimated indoor distances are flagged. Elevator distance is zero when not supplied; its time is sourced or estimated at 45 seconds. Place/sign-based indoor instructions avoid fabricating turns without surveyed geometry. Road instructions are currently English; localized indoor guidance remains available.
+
+## OSM and routing providers
+
+No map API key is required for the default light-use setup:
+
+```dotenv
+VITE_OSM_TILE_URL=https://tile.openstreetmap.org/{z}/{x}/{y}.png
+VITE_OSRM_URL=https://routing.openstreetmap.de/routed-car
+OSRM_URL=https://routing.openstreetmap.de/routed-car
+```
+
+`VITE_OSRM_URL` is the browser endpoint; `OSRM_URL` is for the Node API. They must implement OSRM table/route services with driving profile, GeoJSON geometry, and CORS for browser access. Routes are cached in memory for five minutes, identical requests deduplicated, and starts spaced by at least 1.1 seconds per running client. Pickup and destination coordinates are sent to the road provider; mobility preferences stay on-device in the browser planner.
+
+The public services are shared best-effort infrastructure. Before broader production use, configure a dedicated OSRM deployment or provider, central rate limiting/cache across users, and a suitable OSM tile service. Per-browser throttling does not enforce an application-wide limit. Attribution and the map-issue link remain visible; no prefetch/offline tile download is offered. The browser honors tile cache headers. See [OSM tile policy](https://operations.osmfoundation.org/policies/tiles/) and [routing provider policy](https://routing.openstreetmap.de/about.html).
+
+Ordinary browser tests stub external providers. To run the opt-in live check once:
+
+```powershell
+$env:MOVO_LIVE_OSM='1'
+npx.cmd playwright test tests/browser/osm-live.spec.js
+```
+
+Browser tests default to port 5174; set `MOVO_TEST_URL` to your Vite URL if different. The live test checks actual tile/route responses, driving instructions, and indoor overlays. Unit tests cover road-cost ranking, unreachable roads, distant road snaps, malformed geometry, caching, and animation along a polyline.
 
 The feed reports validity through 2026-12-12. Update it before real-world evaluation; facility availability and curbside legality still need verification.
 

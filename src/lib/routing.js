@@ -86,8 +86,11 @@ export function planJourney(venue, target, key, pickup, options={}) {
     if(bay.status==='closed' || (profiles[key]?.stepFree && bay.accessible===false) || (options.designatedOnly && !bay.designated)) continue;
     const indoor=shortestPath(venue,bay.nodeId,target,key,options);
     if(!indoor) continue;
-    // Offline demo estimate, never presented as a street-routing API response.
-    const roadDistance=haversine(pickup,bay)*1.3, roadSeconds=roadDistance/6.7+(bay.roadDelaySeconds||0);
+    // Supplied road costs exclude unreachable approaches without a straight-line fallback.
+    const road=options.roadCosts?.[bay.id];
+    if(options.roadCosts && (!road || !Number.isFinite(road.distance) || !Number.isFinite(road.duration))) continue;
+    const roadDistance=road?.distance ?? haversine(pickup,bay)*1.3;
+    const roadSeconds=(road?.duration ?? roadDistance/6.7)+(bay.roadDelaySeconds||0);
     candidates.push({bay,indoor,roadDistance,roadSeconds,score:roadSeconds+indoor.cost});
   }
   candidates.sort((a,b)=>a.score-b.score || a.bay.id.localeCompare(b.bay.id));
