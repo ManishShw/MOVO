@@ -7,7 +7,7 @@ for(const width of [390,1366])test('landing and GPS navigation '+width,async({pa
  await page.addInitScript(()=>{navigator.geolocation.watchPosition=(cb)=>{window.move=(latitude,longitude)=>cb({coords:{latitude,longitude,accuracy:5}});return 42};navigator.geolocation.clearWatch=id=>window.cleared=id})
  await page.goto('/');await expect(page.locator('.city canvas')).toBeVisible({timeout:15000})
  await page.waitForTimeout(700);await page.screenshot({path:'test-results/home'+width+'.png'})
- await page.getByText('Plan a journey',{exact:true}).click()
+ await page.getByText('Plan a journey',{exact:true}).click();await page.getByRole('button',{name:'Try demo'}).click()
  await expect(page.locator('.dropoff-recommendation')).toBeVisible({timeout:15000})
  await page.screenshot({path:'test-results/map'+width+'.png'})
  await page.getByRole('button',{name:'Start',exact:true}).click()

@@ -3,7 +3,7 @@ test('real search and road route in Kolkata',async({page})=>{
  test.skip(process.env.MOVO_LIVE_OSM!=='1')
  page.on('requestfailed',r=>{if(r.url().includes('photon'))console.log(r.failure())})
  await page.goto('/#map')
- await page.getByText('Edit trip').click()
+ await page.getByText('Where to?').click()
  for(const [label,q] of [['Pickup','Howrah Station Kolkata'],['Drop-off','Victoria Memorial Kolkata']]){
   await page.getByLabel(label,{exact:true}).fill(q)
   await page.getByLabel('Search '+label,{exact:true}).click()

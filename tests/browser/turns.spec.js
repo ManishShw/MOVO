@@ -10,7 +10,7 @@ test('GPS and speech advance through consecutive road turns',async({page})=>{
   window.spoken=[]
   window.speechSynthesis.speak=u=>window.spoken.push(u.text)
  })
- await page.goto('/#map')
+ await page.goto('/#map');await page.getByRole('button',{name:'Try demo'}).click()
  await page.getByRole('button',{name:'Start',exact:true}).click()
  await page.waitForFunction(()=>!!window.move)
  async function check(lat,lon,expected){

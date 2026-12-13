@@ -1,13 +1,16 @@
 import {useEffect,useRef,useState} from 'react';
+import {useCompass} from '../lib/useCompass'
 import L from 'leaflet';
 import 'leaflet-rotate';
 import 'leaflet/dist/leaflet.css';
 import {pointAlongRoute} from '../lib/roads';
-export default function JourneyMap({venue,route,mode,currentNode,floor,progress=0,pickup,gps,heading,north,toggleNorth,following,onPick,picking=false}) {
+export default function JourneyMap({venue,route,mode,currentNode,floor,progress=0,pickup,gps,heading,sensor,north,toggleNorth,following,onPick,picking=false}) {
+  const compass=useCompass(sensor&&!north,heading)
+  const rotating=!north&&(sensor||following)
   const host=useRef(null),map=useRef(null),moving=useRef(null),layer=useRef(null),clickHandler=useRef({onPick,picking});
   clickHandler.current={onPick,picking};const [tileError,setTileError]=useState(false);
   useEffect(()=>{
-    const m=L.map(host.current,{rotate:true,rotateControl:false,touchRotate:false,shiftKeyRotate:false,zoomAnimation:false,fadeAnimation:false,zoomControl:false,scrollWheelZoom:true}).setView([venue.lat,venue.lon],15);map.current=m;
+    const m=L.map(host.current,{rotate:true,rotateControl:false,touchRotate:false,shiftKeyRotate:false,zoomAnimation:false,fadeAnimation:false,zoomControl:false,scrollWheelZoom:true}).setView(venue.dropoffs.length?[venue.lat,venue.lon]:pickup?[pickup.lat,pickup.lon]:[0,0],venue.dropoffs.length||pickup?15:2);map.current=m;
     L.control.zoom({position:'topright'}).addTo(m);
     const tiles=L.tileLayer(import.meta.env.VITE_OSM_TILE_URL||'https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>',referrerPolicy:'strict-origin-when-cross-origin'}).addTo(m);
     tiles.on('tileerror',()=>setTileError(true));
@@ -20,7 +23,7 @@ export default function JourneyMap({venue,route,mode,currentNode,floor,progress=
     const coord=n=>[n.lat,n.lon],tip=text=>{const el=document.createElement('span');el.textContent=text;return el;};
     const dot=(n,color,label,radius=7)=>L.circleMarker(coord(n),{radius,color:'#fff',weight:3,fillColor:color,fillOpacity:1}).bindTooltip(tip(label)).addTo(group);
     if(mode==='outdoor') {
-      dot(pickup,'#245da1','Pickup');
+      if(pickup)dot(pickup,'#245da1','Pickup');
       for(const bay of venue.dropoffs)dot(bay,route?.bay.id===bay.id?'#176b4d':'#8a977e',bay.name,route?.bay.id===bay.id?9:4);
       if(route?.road){
         const points=route.road.geometry.coordinates.map(([lon,lat])=>[lat,lon]);
@@ -59,18 +62,20 @@ export default function JourneyMap({venue,route,mode,currentNode,floor,progress=
   useEffect(()=>{
     const m=map.current
     if(!m)return
-    const target=north||!following?0:Number.isFinite(heading)?-heading:m.getBearing()
+    const direction=compass??(following?heading:null)
+    const target=rotating&&Number.isFinite(direction)?-direction:0
     const start=m.getBearing(),delta=((target-start+540)%360+360)%360-180
+    if(Math.abs(delta)<.1)return
     let frame
     const t=performance.now()
     function animate(now){
-      const f=matchMedia('(prefers-reduced-motion: reduce)').matches?1:Math.min(1,Math.max(0,(now-t)/360))
+      const f=matchMedia('(prefers-reduced-motion: reduce)').matches?1:Math.min(1,Math.max(0,(now-t)/(compass==null?360:135)))
       const angle=start+delta*f*(2-f)
       m.setBearing(angle);setBearing(angle)
       if(f<1)frame=requestAnimationFrame(animate)
     }
     frame=requestAnimationFrame(animate)
     return()=>cancelAnimationFrame(frame)
-  },[heading,north,following,mode])
-  return <div className={`osm-wrapper ${picking?'picking-location':''}`}><div className="osm-map" ref={host} role="region" aria-label="OpenStreetMap street map"/>{following&&<button className="north-toggle" aria-label={north?'Follow route heading':'Switch to north up'} onClick={toggleNorth}><b style={{transform:'rotate('+bearing+'deg)'}}>N</b>{north?'North up':'Follow'}</button>}{picking&&<div className="map-pick-hint">Click a road to set your {picking}. You can also enter coordinates.</div>}{tileError&&<div className="tile-error" role="status">Some map tiles could not load. Check your connection, then reload.</div>}<a className="fix-map" href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">Report a map issue</a></div>;
+  },[heading,compass,rotating,following,mode])
+  return <div className={`osm-wrapper ${picking?'picking-location':''}`}><div className="osm-map" ref={host} role="region" aria-label="OpenStreetMap street map"/>{<button className="north-toggle" aria-label={rotating?'Switch to north up':'Follow phone heading'} onClick={toggleNorth}><b style={{transform:'rotate('+bearing+'deg)'}}>N</b>{!rotating?'North up':compass!=null?'Compass':following?'Follow':'Waiting…'}</button>}{picking&&<div className="map-pick-hint">Click a road to set your {picking}. You can also enter coordinates.</div>}{tileError&&<div className="tile-error" role="status">Some map tiles could not load. Check your connection, then reload.</div>}<a className="fix-map" href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">Report a map issue</a></div>;
 }

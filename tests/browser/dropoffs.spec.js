@@ -4,7 +4,7 @@ test('select another reachable entrance and preserve it on GPS start',async({pag
  await mockRoads(page)
  await page.setViewportSize({width:390,height:844})
  await page.addInitScript(()=>{navigator.geolocation.watchPosition=cb=>{cb({coords:{latitude:42.355,longitude:-71.062,accuracy:4}});return 12}})
- await page.goto('/#map')
+ await page.goto('/#map');await page.getByRole('button',{name:'Try demo'}).click()
  await page.locator('.bay-open').click()
  const rows=page.locator('.bay-choice')
  await expect(rows.first()).toContainText('Shortest indoor route')
@@ -25,7 +25,7 @@ test('select another reachable entrance and preserve it on GPS start',async({pag
 test('offer nearby indoor data while preserving the exact destination',async({page})=>{
  await mockRoads(page)
  await page.route('https://photon.komoot.io/**',r=>r.fulfill({json:{features:[{geometry:{coordinates:[-71.055,42.352]},properties:{name:'My chosen pin'}}]}}))
- await page.goto('/#map')
+ await page.goto('/#map');await page.getByRole('button',{name:'Try demo'}).click()
  await page.getByText('Edit trip').click()
  await page.getByLabel('Drop-off',{exact:true}).fill('My chosen pin')
  await page.getByLabel('Search Drop-off',{exact:true}).click()

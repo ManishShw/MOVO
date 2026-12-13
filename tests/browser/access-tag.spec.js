@@ -5,7 +5,7 @@ test('wheelchair status follows the selected feature and clears on untagged pins
  await page.setViewportSize({width:390,height:844})
  await page.route('https://photon.komoot.io/**',r=>r.fulfill({json:{features:['no','limited','yes',null].map((wheelchair,i)=>({geometry:{coordinates:[88.36+i*.01,22.57]},properties:{name:'Test '+i,wheelchair,osm_id:100+i,osm_type:'N'}}))}}))
  await page.route('https://overpass-api.de/**',r=>r.fulfill({json:{elements:[{tags:{wheelchair:'no'}}]}}))
- await page.goto('/#map')
+ await page.goto('/#map');await page.getByRole('button',{name:'Try demo'}).click()
  const tag=page.locator('.sheet > .wheel-tag')
  await expect(tag).toContainText('Wheelchair accessible')
  await page.getByText('Edit trip').click()

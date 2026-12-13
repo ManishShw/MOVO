@@ -3,7 +3,7 @@ import {mockRoads} from './osm-fixture';
 test.beforeEach(async({page})=>{await mockRoads(page);});
 test('planner, driver-to-indoor transition, checkpoint arrival, and 3D map',async({page})=>{
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto('/#map');await expect(page.locator('.dropoff-recommendation')).toBeVisible();
+  await page.goto('/#map');await page.getByRole('button',{name:'Try demo'}).click();await expect(page.locator('.dropoff-recommendation')).toBeVisible();
   await expect(page.locator('.dropoff-recommendation strong')).toContainText('Elevator');
   await page.screenshot({path:'test-results/desktop.png',fullPage:true});
   await page.getByRole('button',{name:'Start demo journey',exact:true}).click();
@@ -22,7 +22,7 @@ test('planner, driver-to-indoor transition, checkpoint arrival, and 3D map',asyn
   expect(errors).toEqual([]);
 });
 test('outage recalculates route and strict mode rejects unknown attributes',async({page})=>{
-  await page.goto('/#map');await expect(page.locator('.dropoff-recommendation')).toBeVisible();
+  await page.goto('/#map');await page.getByRole('button',{name:'Try demo'}).click();await expect(page.locator('.dropoff-recommendation')).toBeVisible();
   await page.getByRole('button',{name:'Route and elevator settings',exact:true}).click();
   await page.getByLabel('Verified accessibility only',{exact:false}).check();
   await page.getByRole('button',{name:'Close dialog'}).click();
@@ -37,7 +37,7 @@ test('outage recalculates route and strict mode rejects unknown attributes',asyn
   await expect(page.locator('#planner')).toContainText('আপনার যাত্রা');
 });
 test('mobile view, accessibility controls, and invalid checkpoint',async({page})=>{
-  await page.setViewportSize({width:390,height:844});await page.goto('/#map');
+  await page.setViewportSize({width:390,height:844});await page.goto('/#map');await page.getByRole('button',{name:'Try demo'}).click();
   await expect(page.locator('.dropoff-recommendation')).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
   await page.getByRole('button',{name:'Accessibility',exact:true}).click();
@@ -50,7 +50,7 @@ test('mobile view, accessibility controls, and invalid checkpoint',async({page})
   await page.screenshot({path:'test-results/mobile.png',fullPage:true});
 });
 test('valid custom venue import can be routed and exported',async({page})=>{
-  await page.goto('/#map');await expect(page.locator('.dropoff-recommendation')).toBeVisible();
+  await page.goto('/#map');await page.getByRole('button',{name:'Try demo'}).click();await expect(page.locator('.dropoff-recommendation')).toBeVisible();
   const graph={schemaVersion:1,id:'hospital',name:'Test Hospital',lat:22.57,lon:88.36,nodes:[{id:'a',name:'Entrance',kind:'entrance',lat:22.57,lon:88.36,level:0},{id:'b',name:'Ward B',kind:'platform',lat:22.5701,lon:88.36,level:0}],edges:[{id:'ab',source:'a',target:'b',mode:1,length:12,bidirectional:true}],dropoffs:[{id:'bay',nodeId:'a',name:'Bay A',lat:22.57,lon:88.36,designated:true,accessible:true}]};
   await page.locator('input[type=file]').setInputFiles({name:'venue.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(graph))});
   await expect(page.locator('.dropoff-recommendation strong')).toHaveText('Bay A');

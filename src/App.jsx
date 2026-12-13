@@ -12,6 +12,7 @@ import JourneyMap from './components/JourneyMap';
 import {useRoadJourney} from './lib/useRoadJourney';
 import {roadInstruction} from './lib/roads';
 const Venue3D=lazy(()=>import('./components/Venue3D'));
+const emptyMap={id:'browse',name:'',nodes:[],edges:[],dropoffs:[]}
 const mobilityIcons={wheelchair:Accessibility,senior:PersonStanding,vision:Eye,standard:Footprints};
 const languages={en:'en-US',hi:'hi-IN',bn:'bn-IN'};
 const formatDistance=m=>m>=1000?`${(m/1000).toFixed(1)} km`:`${Math.round(m)} m`;
@@ -21,27 +22,29 @@ function Modal({title,onClose,children}) {
   return <dialog ref={ref} className="modal" onCancel={onClose} onClick={e=>{if(e.target===ref.current)onClose();}}><header><h2>{title}</h2><button className="icon-button" aria-label="Close dialog" onClick={onClose}><X/></button></header>{children}</dialog>;
 }
 export default function App(){
-  const [venues,setVenues]=useState([]),[venueId,setVenueId]=useState('place-sstat'),[target,setTarget]=useState('70079'),[profile,setProfile]=useState('wheelchair'),[language,setLanguage]=useState('en');
+  const [venues,setVenues]=useState([]),[venueId,setVenueId]=useState(null),[target,setTarget]=useState(''),[profile,setProfile]=useState('wheelchair'),[language,setLanguage]=useState('en');
   const [source,setSource]=useState('Loading data'),[note,setNote]=useState(''),[loadError,setLoadError]=useState(''),[modal,setModal]=useState(''),[contrast,setContrast]=useState(false),[large,setLarge]=useState(false),[voice,setVoice]=useState(true),[escort,setEscort]=useState(false);
   const [strict,setStrict]=useState(false),[designatedOnly,setDesignatedOnly]=useState(false),[maxWalk,setMaxWalk]=useState(500),[blocked,setBlocked]=useState([]);
   const [mapMode,setMapMode]=useState('outdoor'),[view3d,setView3d]=useState(false),[floor,setFloor]=useState('all'),[stage,setStage]=useState('ready'),[running,setRunning]=useState(false),[progress,setProgress]=useState(0),[step,setStep]=useState(0),[checkpoint,setCheckpoint]=useState(''),[message,setMessage]=useState(''),[tab,setTab]=useState('route');
   const t=strings[language], fileInput=useRef(null), routeSection=useRef(null);
-  const reload=()=>{setLoadError('');loadVenues().then(data=>{setVenues(data.venues);setSource(data.source);setNote(data.note||'');if(!data.venues.some(v=>v.id===venueId)){setVenueId(data.venues[0].id);setTarget(data.venues[0].nodes.find(n=>n.kind==='platform')?.id||'');}}).catch(e=>setLoadError(e.message));};
+  const reload=()=>{setLoadError('');loadVenues().then(data=>{setVenues(data.venues);setSource(data.source);setNote(data.note||'');}).catch(e=>setLoadError(e.message));};
   useEffect(reload,[]);
   useEffect(()=>{document.documentElement.lang=language;},[language]);
   const [pickupPlace,setPickupPlace]=useState(null)
   const [drop,setDrop]=useState(null),[pickupName,namePickup]=useState(''),[north,setNorth]=useState(false)
   const [bayId,setBay]=useState(null),[original,setOriginal]=useState(null)
-  const station=venues.find(v=>v.id===venueId)||venues[0]
+  const station=venues.find(v=>v.id===venueId)||emptyMap
   const venue=useMemo(()=>drop?{...drop,roadOnly:true,id:'outdoor',nodes:[],edges:[],dropoffs:[{...drop,id:'destination'}]}:station,[drop,station])
   const suggestion=drop&&nearby(drop,venues)
-  const roadOnly=!!drop;
+  const browsing=venue===emptyMap
+  const roadOnly=!!drop||browsing;
   const destination=venue?.nodes.find(n=>n.id===target);
-  const pickup=useMemo(()=>pickupPlace||{lat:42.3601,lon:-71.082},[pickupPlace])
+  const pickup=pickupPlace
   const hasIndoor=!!(!roadOnly&&destination&&venue?.edges.length&&venue.dropoffs.length)
-  const {route,roadLoading,roadError,retryRoad}=useRoadJourney(venue,target,profile,pickup,{bayId,blocked,strict,designatedOnly,maxDistance:profile==='senior'?maxWalk:Infinity},true);
+  const {route,roadLoading,roadError,retryRoad}=useRoadJourney(venue,target,profile,pickup,{bayId,blocked,strict,designatedOnly,maxDistance:profile==='senior'?maxWalk:Infinity},!!pickup&&!browsing);
   const [picking,setPicking]=useState(false),[locating,setLocating]=useState(false);
-  const pickLocation=point=>{setPickupPlace(point);namePickup(point.name||"");setPicking(false);};
+  const gpsRequest=useRef(0)
+  const pickLocation=(point,initial=false)=>{gpsRequest.current++;setLocating(false);setPickupPlace(point);namePickup(point.name||"");if(!initial)setPicking(false);};
   const [panel,show]=useState('compact'),[manual,manualMode]=useState(false)
   function selectBay(id){
     reset();setBay(id);setModal('');setTab('route');show('compact');setCheckpoint('')
@@ -56,7 +59,7 @@ export default function App(){
     if(point.id){changeVenue(point.id);return}
     setDrop({...point,name:point.name||('Pin · '+point.lat.toFixed(5)+', '+point.lon.toFixed(5))})
   }
-  function pin(kind){reset();setPicking(kind);show('compact');setMapMode('outdoor');setView3d(false)}
+  function pin(kind){if(kind==='pickup'){gpsRequest.current++;setLocating(false)}reset();setPicking(kind);show('compact');setMapMode('outdoor');setView3d(false)}
   const live=useLive(route,pickLocation)
   useEffect(()=>{
     const root=document.querySelector('.maps')
@@ -65,19 +68,38 @@ export default function App(){
     const watch=new ResizeObserver(()=>root.style.setProperty('--sheet-height',el.offsetHeight+'px'))
     watch.observe(el);return()=>watch.disconnect()
   },[panel,venue,live.active])
+  const [sensor,setSensor]=useState(false)
+  function enableSensor(){
+    setSensor(true)
+    const requests=[window.DeviceOrientationEvent,window.DeviceMotionEvent].filter(api=>api?.requestPermission)
+    if(requests.length)Promise.allSettled(requests.map(async api=>api.requestPermission())).then(results=>{
+      if(results.every(r=>r.value!=='granted')){setSensor(false);setMessage('Motion permission unavailable. Navigation will follow GPS or route direction.')}
+    })
+  }
   const begin=()=>{
     if(!navigator.geolocation){setMessage('GPS is unavailable in this browser.');return}
-    reset();setPicking(false);show('compact');setMapMode('outdoor');setView3d(false);live.start()
+    reset();enableSensor();setNorth(false);setPicking(false);show('compact');setMapMode('outdoor');setView3d(false);live.start()
   }
   const enter=()=>{live.stop();manualMode(true);setStage('indoor');setStep(0);setMapMode('indoor');setFloor('all')}
-  const locate=()=>{
-    if(!navigator.geolocation){setMessage('Your browser does not support location. Choose your pickup on the map.');return;}
+  const [gpsNote,setGpsNote]=useState('')
+  const locate=(initial=false)=>{
+    const id=++gpsRequest.current
+    const report=initial?setGpsNote:setMessage
+    if(!navigator.geolocation){report('Your browser does not support location. Choose your pickup on the map.');return;}
     setLocating(true);
-    navigator.geolocation.getCurrentPosition(position=>{pickLocation({lat:position.coords.latitude,lon:position.coords.longitude});setLocating(false);setMessage(`Pickup set from GPS (accuracy approximately ${Math.round(position.coords.accuracy)} m). Indoor guidance appears where data is available.`);},error=>{setLocating(false);setMessage(error.code===1?'Location permission was denied. Select a pickup on the map or enter coordinates.':'Could not get your location. Select a pickup on the map or enter coordinates.');},{enableHighAccuracy:true,timeout:12000,maximumAge:30000});
+    navigator.geolocation.getCurrentPosition(position=>{if(id!==gpsRequest.current)return;setGpsNote("");pickLocation({lat:position.coords.latitude,lon:position.coords.longitude},initial);if(initial)return;setMessage(`Pickup set from GPS (accuracy approximately ${Math.round(position.coords.accuracy)} m). Indoor guidance appears where data is available.`);},error=>{if(id!==gpsRequest.current)return;setLocating(false);report(error.code===1?'Location permission was denied. Select a pickup on the map or enter coordinates.':'Could not get your location. Select a pickup on the map or enter coordinates.');},{enableHighAccuracy:true,timeout:12000,maximumAge:30000});
   };
+  useEffect(()=>{
+    const timer=setTimeout(()=>locate(true),0)
+    return()=>{clearTimeout(timer);gpsRequest.current++}
+  },[])
+  function demo(){
+    pickLocation({lat:42.3601,lon:-71.082,name:'Example pickup · Boston'})
+    changeVenue('place-sstat');setTarget('70079');show('compact')
+  }
   const currentNode=route?.indoor.nodes[Math.min(step,route.indoor.nodes.length-1)];
   const elevators=useMemo(()=>venue?[...new Map(venue.edges.filter(e=>e.mode===5).map(e=>[e.facilityId||e.id,{id:e.facilityId||e.id,name:e.facilityId?`Elevator ${e.facilityId}`:e.name||e.id}])).values()]:[],[venue]);
-  const reset=()=>{manualMode(false);setRunning(false);setStage('ready');setProgress(0);setStep(0);setFloor('all');window.speechSynthesis?.cancel();};
+  const reset=()=>{if(manual)setSensor(false);manualMode(false);setRunning(false);setStage('ready');setProgress(0);setStep(0);setFloor('all');window.speechSynthesis?.cancel();};
   useEffect(()=>{reset();setMessage('');},[venueId,target,profile,pickup,strict,designatedOnly,maxWalk,blocked]);
   const advance=()=>{
     if(!route)return;
@@ -120,31 +142,36 @@ export default function App(){
       {loadError?<div className="empty-state" role="alert"><Database size={36}/><h2>Venue data could not be loaded</h2><p>{loadError}</p><button className="primary" onClick={reload}>Retry</button><button className="secondary" onClick={()=>fileInput.current.click()}>Import venue JSON</button></div>:!venue?<div className="loading-state"><span className="spinner"/> Loading your indoor navigation network…</div>:<div className="workspace">
         <aside hidden={panel!=='plan'||live.active} className="planner card" id="planner"><div className="card-heading"><span className="heading-icon"><Navigation size={19}/></span><h2>{t.journey}</h2><button aria-label="Close planner" onClick={()=>show('compact')}><X/></button></div>
           <div className="planner-form">
-          <PlaceSearch label="Pickup" venues={venues} selected={pickupName||(pickupPlace?[pickup.lat.toFixed(5),pickup.lon.toFixed(5)].join(', '):'Example pickup · Boston')} choose={pickLocation} map={()=>pin('pickup')}><WheelchairTag place={pickupPlace} language={language}/></PlaceSearch>
-          <div className="pickup-actions"><button className="secondary" disabled={locating} onClick={locate}><Navigation size={16}/>{locating?'Locating…':'Use my location'}</button></div>
+          <PlaceSearch label="Pickup" venues={venues} selected={pickupName||(pickupPlace?[pickup.lat.toFixed(5),pickup.lon.toFixed(5)].join(', '):locating?'Finding your location…':'')} choose={pickLocation} map={()=>pin('pickup')}><WheelchairTag place={pickupPlace} language={language}/></PlaceSearch>
+          <div className="pickup-actions"><button className="secondary" disabled={locating} onClick={()=>locate()}><Navigation size={16}/>{locating?'Locating…':'Use my location'}</button></div>
           <PlaceSearch label="Drop-off" venues={venues} selected={venue.name} choose={chooseDrop} map={()=>pin('drop-off')}><WheelchairTag place={drop||destination} scope={drop?null:'target'} language={language}/></PlaceSearch>
-          {roadOnly&&<p className="coverage">{suggestion?<button className="secondary" onClick={openIndoor}>Use {suggestion.name} indoor map</button>:'Road directions only. No indoor map found here.'}</p>}
+          {drop&&<p className="coverage">{suggestion?<button className="secondary" onClick={openIndoor}>Use {suggestion.name} indoor map</button>:'Road directions only. No indoor map found here.'}</p>}
           {hasIndoor&&<><div className="field-group destination-field"><label htmlFor="target">{t.target}</label><div className="select-wrap"><TrainFront size={18}/><select id="target" value={target} onChange={e=>{setBay(null);setTarget(e.target.value)}}>{venue.nodes.filter(n=>n.kind==='platform').map(n=><option key={n.id} value={n.id}>{n.name}</option>)}</select><ChevronDown size={16}/></div></div>
           <div className="form-divider"/><h3>{t.mobility}</h3><div className="mobility-grid">{Object.entries(mobilityIcons).map(([key,Icon])=><button key={key} className={`mobility-option ${profile===key?'selected':''}`} aria-pressed={profile===key} onClick={()=>setProfile(key)}><Icon size={23}/><span>{t[key]}</span>{profile===key&&<Check className="option-check" size={13}/>}</button>)}</div>
           {profile==='senior'&&<label className="range-label">Maximum indoor distance <b>{maxWalk} m</b><input type="range" min="50" max="1500" step="50" value={maxWalk} onChange={e=>setMaxWalk(Number(e.target.value))}/></label>}
           <label className="checkbox-row"><input type="checkbox" checked={escort} onChange={e=>setEscort(e.target.checked)}/><Users size={17}/><span>{t.escort}</span></label>{escort&&<p className="field-hint">Preference noted. This prototype does not book staff; arrange assistance with the venue.</p>}
           </>}
-          <button className="primary find-button" onClick={()=>{reset();show('compact');}}><Route size={18}/>{roadOnly?"Show driving route":t.find}</button><p className="privacy-note">Search by place, address or latitude, longitude.</p></div>
+          <button disabled={browsing||!pickup} className="primary find-button" onClick={()=>{reset();show('compact');}}><Route size={18}/>{roadOnly?"Show driving route":t.find}</button><p className="privacy-note">Search by place, address or latitude, longitude.</p></div>
           <div className="planner-footer"><Leaf size={19}/><div><strong>A smoother way to get there.</strong><p>The right entrance makes all the difference.</p></div></div>
         </aside>
         <section className="journey-panel" ref={routeSection} aria-label="Journey result">
           <div className="map-card card"><div className="map-toolbar"><div className="segmented"><button className={mapMode==='outdoor'?'active':''} onClick={()=>{setMapMode('outdoor');setView3d(false);}}><CarFront size={16}/>{t.outdoor}</button><button className={mapMode==='indoor'?'active':''} disabled={live.active||roadOnly} onClick={()=>{setPicking(false);setMapMode('indoor')}}><Building2 size={16}/>{t.indoor}</button></div><div className="map-tools">{mapMode==='indoor'&&<><select aria-label="Displayed floor" className="floor-select" value={floor} onChange={e=>setFloor(e.target.value)}><option value="all">All levels</option>{[...new Set(venue.nodes.map(n=>n.level))].sort((a,b)=>b-a).map(l=><option key={l} value={l}>{venue.nodes.find(n=>n.level===l)?.levelName} ({l})</option>)}</select><button className={`view-toggle ${view3d?'active':''}`} aria-pressed={view3d} onClick={()=>setView3d(v=>!v)}><Layers size={16}/>{view3d?'2D map':'3D view'}</button></>}<button className="icon-button" disabled={live.active||roadOnly} aria-label="Route and elevator settings" onClick={()=>setModal('settings')}><SlidersHorizontal size={18}/></button></div></div>
             <div className="map-viewport"><div className="map-caption"><span className="map-caption-icon">{mapMode==='outdoor'?<CarFront size={19}/>:<Footprints size={19}/>}</span><div><strong>{mapMode==='outdoor'?t.driver:t.passenger}</strong><span>{mapMode==='outdoor'?'OSM streets · OSRM driving route':'GTFS pathways over OpenStreetMap'}</span></div></div>
-              {mapMode==='indoor'&&view3d?<Suspense fallback={<div className="loading-state">Loading 3D venue…</div>}><Venue3D venue={venue} route={route} currentNode={currentNode} floor={floor}/></Suspense>:<JourneyMap key={`${venue.id}-${mapMode}`} venue={venue} route={route} mode={mapMode} currentNode={currentNode} floor={floor} pickup={pickup} progress={progress} gps={live.position} heading={mapMode==='indoor'&&stage==='indoor'?indoorHeading(route?.indoor.nodes||[],step):live.position?.heading??live.match?.heading} north={north} toggleNorth={()=>setNorth(v=>!v)} following={live.active||stage==='indoor'&&mapMode==='indoor'} onPick={p=>{if(picking==='drop-off')chooseDrop(p);else pickLocation(p)}} picking={mapMode==='outdoor'?picking:false}/>}
+              {mapMode==='indoor'&&view3d?<Suspense fallback={<div className="loading-state">Loading 3D venue…</div>}><Venue3D venue={venue} route={route} currentNode={currentNode} floor={floor}/></Suspense>:<JourneyMap key={`${venue.id}-${mapMode}`} venue={venue} route={route} mode={mapMode} currentNode={currentNode} floor={floor} pickup={pickup} progress={progress} gps={live.position} heading={mapMode==='indoor'&&stage==='indoor'?indoorHeading(route?.indoor.nodes||[],step):live.position?.heading??live.match?.heading} sensor={sensor} north={north} toggleNorth={()=>{if(north||!sensor&&!live.active&&!manual){enableSensor();setNorth(false)}else{setNorth(true);setSensor(false)}}} following={live.active||stage==='indoor'&&mapMode==='indoor'} onPick={p=>{if(picking==='drop-off')chooseDrop(p);else pickLocation(p)}} picking={mapMode==='outdoor'?picking:false}/>}
               {view3d&&mapMode==='indoor'&&<div className="map-bottom"><span>MBTA GTFS · 3D pathway schematic</span></div>}
             </div><div className="journey-phases"><button className={stage==='outdoor'||stage==='ready'?'current':''} onClick={()=>setMapMode('outdoor')}><span><CarFront size={16}/></span><div><strong>01 <b>{t.outdoor}</b></strong><small>Pickup to entrance</small></div></button><div className="phase-connector"/><button className={stage==='indoor'||stage==='arrived'?'current':''} onClick={()=>setMapMode('indoor')}><span><Footprints size={16}/></span><div><strong>02 <b>{t.indoor}</b></strong><small>Entrance to destination</small></div></button><span className="seamless-label"><BadgeCheck size={15}/> One connected journey</span></div>
           </div>
           <div className="sheet" hidden={panel==='plan'&&!live.active}>
-          {picking?<button className="secondary" onClick={()=>setPicking(false)}>Cancel map selection</button>:live.active?<div className="turn">
+          {picking?<button className="secondary" onClick={()=>setPicking(false)}>Cancel map selection</button>:browsing?<div className="browse-trip">
+            <button className="quick-edit" onClick={()=>show('plan')}><Search size={19}/>Where to?</button>
+            <small>{pickup?pickup.name||('Pickup · '+pickup.lat.toFixed(5)+', '+pickup.lon.toFixed(5)):locating?'Finding your location…':gpsNote||'Choose a pickup'}</small>
+            <div><button className="secondary" onClick={()=>pin(pickup?'drop-off':'pickup')}><MapPin size={16}/>Pin {pickup?'drop-off':'pickup'}</button>
+            {venues.some(v=>v.id==='place-sstat')&&<button className="secondary" onClick={demo}>Try demo</button>}</div>
+          </div>:live.active?<div className="turn">
             <strong aria-live="polite">{guidance?.index>0&&<span className="turn-distance">{guidance.distance<=22?'Now':'In '+formatDistance(guidance.distance)}</span>}{cue}</strong>
             {guidance?.after&&<span className="then-turn">Then · {guidance.after}</span>}<WheelchairTag language={language} scope={roadOnly?'target':'entrance'} place={drop||route?.bay}/>
             {live.match&&!live.off&&<p>{live.match.near?route.bay.name:formatDistance(live.match.remaining)+' remaining'} · GPS ±{Math.round(live.position.accuracy)} m</p>}
-            {route?.selectionUnavailable&&<button className="secondary" onClick={()=>{live.stop();reset();setModal("bays")}}>Choose another entrance</button>}
+            {route?.selectionUnavailable&&<button className="secondary" onClick={()=>{live.stop();setSensor(false);reset();setModal("bays")}}>Choose another entrance</button>}
             {route&&!route.selectionUnavailable&&live.position&&!live.off&&<button className="primary" onClick={()=>{if(roadOnly){live.stop();setStage("arrived");manualMode(true)}else enter()}}>{roadOnly?"Finish trip":"I'm at the entrance"}</button>}
             {roadError&&<button className="secondary" onClick={retryRoad}>Retry</button>}
             <button className="secondary" onClick={()=>{live.stop();reset()}}>Stop</button>
@@ -161,7 +188,7 @@ export default function App(){
           {stage==='ready'&&<small className="gps-note">Start uses live GPS and sends your position to the routing service. {route&&!route.bay.designated?'Drop-off unverified.':''}</small>}
           {manual&&<div className="turn"><strong aria-live="polite">{currentInstruction}</strong><p>{currentNode?.levelName}</p>{stage!=='arrived'&&<button className="primary" onClick={advance}>{t.next}</button>}<button className="secondary" onClick={()=>{setVoice(!voice);window.speechSynthesis?.cancel()}}>{voice?<Volume2/>:<VolumeX/>}{t.voice}</button><button className="secondary" onClick={reset}>End guidance</button></div>}
           <div className="trip-body" hidden={manual&&panel!=='details'}>
-          {route?<>
+          {!pickup?<p>Choose a pickup or tap Start to use GPS.</p>:route?<>
             <div className="route-summary card"><div className="route-summary-top"><div><div className="eyebrow compact">BUILT AROUND YOUR NEEDS</div><h2>{t.route}</h2></div><span className="route-badge"><ShieldCheck size={15}/>{route.indoor.edges.some(e=>[2,4].includes(e.mode))?'Profile-matched':'Step-free graph'}</span></div><div className="route-metrics"><div><strong>{Math.max(1,Math.ceil((route.roadSeconds+route.indoor.seconds)/60))}<small> {t.minutes}</small></strong><span>{t.estimated}</span></div><div><strong>{Math.round(route.indoor.distance)}<small> m</small></strong><span>{t.distance} distance</span></div><div><strong>{route.indoor.edges.filter(e=>e.mode===5).length}<small> {t.elevators}</small></strong><span>{route.indoor.edges.some(e=>e.mode===2)?'Includes stairs':'No stairs on this route'}</span></div></div><div className="dropoff-recommendation"><span className="dropoff-icon"><MapPin size={21}/></span><div><span>{roadOnly?"DROP-OFF":bayId&&!route.selectionUnavailable?"YOUR DROP-OFF":"RECOMMENDED ENTRANCE"}</span><strong>{route.bay.name}</strong>{!roadOnly&&<WheelchairTag place={route.bay} scope="entrance" language={language}/>}<p>{route.bay.designated?'Designated drop-off bay':'Unverified drop-off approach'} · {route.alternatives.length+1} eligible entrances compared</p></div><span className="recommendation-check"><Check size={18}/></span></div>
               <p className="road-source-note">OSM road route · no live traffic · {Math.round(route.road.end.distance)} m unverified connection from road to selected point. Total time excludes this connection.</p><details className="driving-directions"><summary>Driving directions · {formatDistance(route.roadDistance)}</summary><ol>{route.road.steps.map((s,i)=><li key={i}>{roadInstruction(s)} <span>{formatDistance(s.distance)}</span></li>)}</ol></details><div hidden={manual} className="simulation-actions">{stage==='ready'||stage==='arrived'?<button className="primary" onClick={start}><Play size={17}/>{stage==='arrived'?'Replay demo':t.start}</button>:<><button className="primary" onClick={()=>setRunning(r=>!r)}>{running?<Pause size={17}/>:<Play size={17}/>} {running?t.pause:t.resume}</button><button className="secondary" onClick={advance}>{t.next}</button></>}<button className={`voice-button ${voice?'enabled':''}`} aria-pressed={voice} aria-label={t.voice} onClick={()=>{setVoice(v=>!v);if(voice)window.speechSynthesis?.cancel();}}>{voice?<Volume2 size={19}/>:<VolumeX size={19}/>}<span>{t.voice}</span></button>{stage!=='ready'&&<button className="icon-button" aria-label={t.reset} onClick={reset}><RotateCcw size={18}/></button>}</div>
               {!manual&&stage!=='ready'&&<div className={`live-instruction ${stage==='arrived'?'arrived':''}`} aria-live="polite"><Navigation size={22}/><div><strong>{currentInstruction}</strong><span>{stage==='outdoor'?`${Math.round(progress*100)}% of simulated drive`:stage==='arrived'?venue.name:`Checkpoint ${step+1} / ${route.indoor.nodes.length} · ${currentNode?.levelName}`}</span></div></div>}
@@ -185,7 +212,7 @@ export default function App(){
     </div></Modal>}
     {modal==='accessibility'&&<Modal title={t.settings} onClose={()=>setModal('')}><div className="modal-body"><label className="setting-row"><span><strong>High contrast</strong><small>Stronger text, borders, and focus indicators</small></span><input type="checkbox" checked={contrast} onChange={e=>setContrast(e.target.checked)}/></label><label className="setting-row"><span><strong>Large text</strong><small>Increase interface text size</small></span><input type="checkbox" checked={large} onChange={e=>setLarge(e.target.checked)}/></label><label className="setting-row"><span><strong>{t.voice}</strong><small>Uses voices installed in your browser</small></span><input type="checkbox" checked={voice} onChange={e=>{setVoice(e.target.checked);if(!e.target.checked)window.speechSynthesis?.cancel();}}/></label><p>Primary controls and navigation instructions are translated. Place names and source data retain their original language.</p><button className="secondary" onClick={()=>speak(language==='hi'?'आपकी यात्रा के लिए आवाज़ में निर्देश तैयार हैं।':language==='bn'?'আপনার যাত্রার কণ্ঠ নির্দেশনা প্রস্তুত।':'Voice guidance is ready for your journey.')}><AudioLines size={18}/> Test voice</button></div></Modal>}
     {modal==='settings'&&<Modal title="Route preferences & simulation" onClose={()=>setModal('')}><div className="modal-body"><label className="setting-row"><span><strong>Verified accessibility only</strong><small>Step-free profiles require known width, slope and open status. The supplied GTFS may have no fully verified route.</small></span><input type="checkbox" checked={strict} onChange={e=>setStrict(e.target.checked)}/></label><label className="setting-row"><span><strong>Designated drop-off bays only</strong><small>Exclude entrance-based demo candidates.</small></span><input type="checkbox" checked={designatedOnly} onChange={e=>setDesignatedOnly(e.target.checked)}/></label><h3>Simulate an elevator outage</h3><p>Blocking a facility recalculates the route and resets the demo. These toggles do not report real outages.</p><div className="elevator-list">{elevators.map(l=><label className="checkbox-row" key={l.id}><input type="checkbox" checked={blocked.includes(l.id)} onChange={e=>setBlocked(old=>e.target.checked?[...old,l.id]:old.filter(id=>id!==l.id))}/><Layers size={16}/>{l.name} unavailable</label>)}</div>{!elevators.length&&<p>No elevator pathways are included for this venue.</p>}<button className="secondary" onClick={()=>{setStrict(false);setDesignatedOnly(false);setBlocked([]);}}>Restore demo defaults</button></div></Modal>}
-    {modal==='data'&&<Modal title="Your venue network" onClose={()=>setModal('')}><div className="modal-body"><p>Real indoor connectivity from your MBTA archive. Add another station, hospital, or mall using the same versioned graph format.</p><div className="data-stats"><div><strong>{venues.length}</strong><span>venues</span></div><div><strong>{venues.reduce((s,v)=>s+v.nodes.length,0)}</strong><span>nodes</span></div><div><strong>{venues.reduce((s,v)=>s+v.edges.length,0)}</strong><span>pathways</span></div></div><div className="venue-list">{venues.map(v=><div key={v.id}><Building2 size={20}/><div><strong>{v.name}</strong><small>{v.nodes.length} nodes · {new Set(v.nodes.map(n=>n.level)).size} levels · {v.edges.length} pathways</small></div><Check size={16}/></div>)}</div><div className="modal-actions"><button className="primary" onClick={()=>fileInput.current.click()}><Upload size={17}/> Import venue JSON</button><button className="secondary" disabled={!venue} onClick={exportVenue}><Download size={17}/> Export current venue</button></div><p>Imports are validated and kept for this session. PostgreSQL/Supabase storage is supported through the included schema and server importer. Current source: <strong>{source}</strong>.</p>{note&&<p>{note}</p>}<p className="source-version">{venue?.source?.version}</p></div></Modal>}
+    {modal==='data'&&<Modal title="Your venue network" onClose={()=>setModal('')}><div className="modal-body"><p>Real indoor connectivity from your MBTA archive. Add another station, hospital, or mall using the same versioned graph format.</p><div className="data-stats"><div><strong>{venues.length}</strong><span>venues</span></div><div><strong>{venues.reduce((s,v)=>s+v.nodes.length,0)}</strong><span>nodes</span></div><div><strong>{venues.reduce((s,v)=>s+v.edges.length,0)}</strong><span>pathways</span></div></div><div className="venue-list">{venues.map(v=><div key={v.id}><Building2 size={20}/><div><strong>{v.name}</strong><small>{v.nodes.length} nodes · {new Set(v.nodes.map(n=>n.level)).size} levels · {v.edges.length} pathways</small></div><Check size={16}/></div>)}</div><div className="modal-actions"><button className="primary" onClick={()=>fileInput.current.click()}><Upload size={17}/> Import venue JSON</button><button className="secondary" disabled={roadOnly} onClick={exportVenue}><Download size={17}/> Export current venue</button></div><p>Imports are validated and kept for this session. PostgreSQL/Supabase storage is supported through the included schema and server importer. Current source: <strong>{source}</strong>.</p>{note&&<p>{note}</p>}<p className="source-version">{venue?.source?.version}</p></div></Modal>}
     {modal==='about'&&<Modal title="One journey. The right entrance." onClose={()=>setModal('')}><div className="modal-body how-it-works"><div><CarFront/><h3>Start with your indoor destination</h3><p>MOVO compares entrance candidates by OSM-based driving time and mobility-weighted indoor travel, instead of sending everyone to the same pin.</p></div><div><Accessibility/><h3>Find a path that fits</h3><p>Wheelchair and limited-walking profiles exclude stairs and escalators. Known widths, slopes, direction restrictions, closed facilities, and walking limits are respected.</p></div><div><Compass/><h3>Continue inside</h3><p>Explore the imported pathways in 2D or 3D, follow landmark instructions, and confirm your position at a checkpoint. The demo automatically transitions at the entrance.</p></div><p>This is a planning prototype. Outdoor maps and driving routes use OpenStreetMap and OSRM. The animation is simulated, and curbside stopping and indoor accessibility still require verification. Start follows outdoor GPS while the page is open. Confirm the entrance to continue manually indoors. The venue geometry is a pathway schematic. BLE, Wi-Fi localization, live facility feeds, and assistance booking are not connected.</p></div></Modal>}
   </div>;
 }

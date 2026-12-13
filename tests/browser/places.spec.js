@@ -5,7 +5,7 @@ test('search, outdoor trip, orientation and indoor coverage',async({page})=>{
  await mockRoads(page)
  await page.route('https://photon.komoot.io/**',r=>r.fulfill({json:{features:[{geometry:{coordinates:[88.36,22.57]},properties:{name:'Kolkata Central'}}]}}))
  await page.addInitScript(()=>{navigator.geolocation.watchPosition=cb=>{window.move=heading=>cb({coords:{latitude:22.56,longitude:88.35,accuracy:4,heading,speed:6}});return 12}})
- await page.goto('/#map')
+ await page.goto('/#map');await page.getByRole('button',{name:'Try demo'}).click()
  await page.getByText('Edit trip').click({timeout:6000})
  await page.getByLabel('Drop-off',{exact:true}).fill('Kolkata')
  await page.getByLabel('Search Drop-off',{exact:true}).click()
