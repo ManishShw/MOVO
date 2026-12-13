@@ -12,6 +12,23 @@ export function indoorHeading(nodes,index){
  }
  return null
 }
+// A step starts at its maneuver. Its distance leads to the next maneuver.
+export function nextTurn(road,done){
+ const steps=road.steps
+ let index=0,at=0
+ while(index+1<steps.length){
+  at+=steps[index].distance
+  index++
+  if(at>done-3)break
+ }
+ const next=steps[index]
+ const distance=Math.max(0,at-done)
+ const cue=next?roadInstruction(next):'Follow the highlighted road'
+ const phase=distance<=22?'now':distance<=100?'soon':distance<=300?'approaching':'ahead'
+ const prefix=distance<=22?'Now':distance>=1000?'In '+(distance/1000).toFixed(1)+' km':'In '+Math.round(distance)+' m'
+ return {index,phase,cue,distance,announcement:steps.length>1?prefix+', '+cue:cue,
+  after:steps[index+1]?roadInstruction(steps[index+1]):null}
+}
 export function matchRoad(road,point){
  const points=road.geometry.coordinates,k=Math.cos(point.lat*Math.PI/180)*111195
  let heading=null,best=Infinity,along=0,total=0
@@ -22,11 +39,10 @@ export function matchRoad(road,point){
   total+=len
  }
  const done=along/(total||1)*road.distance,remaining=Math.max(0,road.distance-done)
- let at=0,next=road.steps[0]
- for(const step of road.steps){next=step;if(at>done+6)break;at+=step.distance}
+ const turn=nextTurn(road,done)
  const [lon,lat]=road.end.location
  const near=haversine(point,{lat,lon})<35&&remaining<65
- return {heading,offset:best,remaining,near,cue:near?'Near the road endpoint. Confirm the entrance when you reach it.':next?roadInstruction(next):'Follow the highlighted road',distance:Math.max(0,at-done)}
+ return {...turn,heading,offset:best,remaining,near,cue:near?'Near the road endpoint. Confirm the entrance when you reach it.':turn.cue}
 }
 export function useLive(route,updateOrigin){
  const [active,set]=useState(false),[position,fix]=useState(null),[status,say]=useState(''),origin=useRef(updateOrigin)

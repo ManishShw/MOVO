@@ -49,11 +49,14 @@ export async function planRoadJourney(venue,target,profile,pickup,options={},req
   if(!road || !Number.isFinite(road.distance) || !Number.isFinite(road.duration) || road.distance<0 || road.duration<0 || !points?.length || !points.every(validPoint)||!Array.isArray(road.legs))throw new Error('The road service returned incomplete route geometry. Please retry.');
   const end=result.waypoints?.[1],start=result.waypoints?.[0];
   if(!end||!start||!validPoint(end.location)||!validPoint(start.location)||!Number.isFinite(end.distance)||end.distance>radius||!Number.isFinite(start.distance)||start.distance>250)throw new Error('The road approach is too far from the selected pickup or entrance.');
-  return {...plan,roadDistance:road.distance,roadSeconds:road.duration+(plan.bay.roadDelaySeconds||0),road:{geometry:road.geometry,steps:road.legs.flatMap(l=>l.steps||[]),start,end,provider:'OSRM / OpenStreetMap'},warnings:[...plan.warnings,`Road endpoint is ${Math.round(end.distance)} m from the selected destination. The curb-to-door connection and stopping permission are unverified.`,'Driving times use road data, not live traffic.']};
+  return {...plan,roadDistance:road.distance,roadSeconds:road.duration+(plan.bay.roadDelaySeconds||0),road:{distance:road.distance,geometry:road.geometry,steps:road.legs.flatMap(l=>l.steps||[]),start,end,provider:'OSRM / OpenStreetMap'},warnings:[...plan.warnings,`Road endpoint is ${Math.round(end.distance)} m from the selected destination. The curb-to-door connection and stopping permission are unverified.`,'Driving times use road data, not live traffic.']};
 }
 export function roadInstruction(step) {
   const {type,modifier,exit}=step.maneuver||{},road=step.name?` onto ${step.name}`:'';
-  if(type==='depart')return `Head ${modifier||'along the road'}${road}.`;
+  if(type==='depart')return step.name?'Start on '+step.name+'.':'Follow the highlighted road.'
+  if(type==='on ramp'||type==='off ramp')return 'Take the '+(modifier?modifier+' ':'')+(type==='off ramp'?'exit':'ramp')+(step.destinations?' toward '+step.destinations:road)+'.'
+  if(type==='end of road')return 'At the end of the road, turn '+(modifier||'as shown')+road+'.'
+  if(type==='exit roundabout'||type==='exit rotary')return 'Exit the roundabout'+road+'.'
   if(type==='arrive')return 'Arrive at the road approach. Confirm a permitted drop-off and the path to the destination.';
   if(type==='roundabout'||type==='rotary')return `At the roundabout, take exit ${exit||'shown'}${road}.`;
   return `${type==='turn'?'Turn':type==='merge'?'Merge':type==='fork'?'Keep':'Continue'}${modifier?' '+modifier:''}${road}.`;

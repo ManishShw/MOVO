@@ -17,7 +17,7 @@ test('unreachable roads and distant road snaps are rejected',()=>{
 test('real planner returns geometry, road steps, and transfer warnings',async()=>{
   const calls=[];
   const result=await planRoadJourney(v,'t','wheelchair',v,{},async path=>{calls.push(path);return path.startsWith('table')?table:{code:'Ok',routes:[{distance:1000,duration:100,geometry:{type:'LineString',coordinates:[[-71,42],[-70.999,42]]},legs:[{steps:[{name:'Test Street',maneuver:{type:'depart'}}]}]}],waypoints:[{distance:0,location:[-71,42]},{distance:4,location:[-70.999,42]}]};});
-  assert.equal(result.bay.id,'b');assert.equal(result.roadDistance,1000);assert.equal(result.road.steps[0].name,'Test Street');assert.equal(calls.length,2);assert.match(result.warnings.join(' '),/4 m/);
+  assert.equal(result.bay.id,'b');assert.equal(result.roadDistance,1000);assert.equal(result.road.distance,1000);assert.equal(result.road.steps[0].name,'Test Street');assert.equal(calls.length,2);assert.match(result.warnings.join(' '),/4 m/);
 });
 test('no-road and malformed responses do not produce fallback geometry',async()=>{
   await assert.rejects(planRoadJourney(v,'t','wheelchair',v,{},async p=>p.startsWith('table')?table:{routes:[]}),/incomplete/);

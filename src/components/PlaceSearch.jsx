@@ -13,6 +13,10 @@ export default function PlaceSearch({label,venues,selected,choose,map,children})
  async function search(e){
   e.preventDefault()
   const q=query.trim()
+  const coords=q.split(',').map(part=>part.trim())
+  if(coords.length===2&&coords.every(Boolean)&&Math.abs(Number(coords[0]))<=90&&Math.abs(Number(coords[1]))<=180){
+   clear('');choose({lat:Number(coords[0]),lon:Number(coords[1])});return
+  }
   if(q.length<2){note('Enter at least two characters.');return}
   pending.current?.abort()
   const controller=new AbortController();pending.current=controller
@@ -36,10 +40,10 @@ export default function PlaceSearch({label,venues,selected,choose,map,children})
  function clear(value){pending.current?.abort();type(value);list([]);note('')}
  return <div className="place-search">
   <label htmlFor={'search-'+label}>{label}</label>
-  <form onSubmit={search}><input id={'search-'+label} type="search" placeholder="Search an address or place" value={query} onChange={e=>clear(e.target.value)}/><button className="primary" aria-label={'Search '+label} disabled={status==='Searching…'}><Search size={19}/></button></form>
+  <form onSubmit={search}><input id={'search-'+label} type="search" placeholder={selected||"Search an address or place"} value={query} onChange={e=>clear(e.target.value)}/><button className="primary" aria-label={'Search '+label} disabled={status==='Searching…'}><Search size={19}/></button></form>
   {status&&<p role="status">{status}</p>}
   <div className="choices">{[...local,...results].map((p,i)=><button key={i} onClick={()=>{clear('');choose(p)}}><MapPin size={17}/>{p.name}{p.id?' · Indoor map available':''}</button>)}</div>
-  <small>{selected}</small>{children}
+  {children}
   <button className="pin-action" onClick={map}><MapPin size={16}/>Choose {label.toLowerCase()} on map</button>
  </div>
 }

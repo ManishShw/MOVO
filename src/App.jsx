@@ -6,7 +6,7 @@ import { instruction, validateVenue } from './lib/routing';
 import { strings } from './lib/i18n';
 import {useLive} from './lib/live';
 import PlaceSearch,{nearby} from './components/PlaceSearch'
-import {indoorHeading} from './lib/live'
+import {indoorHeading,nextTurn} from './lib/live'
 import Dropoffs from './components/Dropoffs'
 import JourneyMap from './components/JourneyMap';
 import {useRoadJourney} from './lib/useRoadJourney';
@@ -22,8 +22,8 @@ function Modal({title,onClose,children}) {
 }
 export default function App(){
   const [venues,setVenues]=useState([]),[venueId,setVenueId]=useState('place-sstat'),[target,setTarget]=useState('70079'),[profile,setProfile]=useState('wheelchair'),[language,setLanguage]=useState('en');
-  const [source,setSource]=useState('Loading data'),[note,setNote]=useState(''),[loadError,setLoadError]=useState(''),[modal,setModal]=useState(''),[contrast,setContrast]=useState(false),[large,setLarge]=useState(false),[voice,setVoice]=useState(false),[escort,setEscort]=useState(false);
-  const [pickupChoice,setPickupChoice]=useState('west'),[customLat,setCustomLat]=useState(''),[customLon,setCustomLon]=useState(''),[strict,setStrict]=useState(false),[designatedOnly,setDesignatedOnly]=useState(false),[maxWalk,setMaxWalk]=useState(500),[blocked,setBlocked]=useState([]);
+  const [source,setSource]=useState('Loading data'),[note,setNote]=useState(''),[loadError,setLoadError]=useState(''),[modal,setModal]=useState(''),[contrast,setContrast]=useState(false),[large,setLarge]=useState(false),[voice,setVoice]=useState(true),[escort,setEscort]=useState(false);
+  const [strict,setStrict]=useState(false),[designatedOnly,setDesignatedOnly]=useState(false),[maxWalk,setMaxWalk]=useState(500),[blocked,setBlocked]=useState([]);
   const [mapMode,setMapMode]=useState('outdoor'),[view3d,setView3d]=useState(false),[floor,setFloor]=useState('all'),[stage,setStage]=useState('ready'),[running,setRunning]=useState(false),[progress,setProgress]=useState(0),[step,setStep]=useState(0),[checkpoint,setCheckpoint]=useState(''),[message,setMessage]=useState(''),[tab,setTab]=useState('route');
   const t=strings[language], fileInput=useRef(null), routeSection=useRef(null);
   const reload=()=>{setLoadError('');loadVenues().then(data=>{setVenues(data.venues);setSource(data.source);setNote(data.note||'');if(!data.venues.some(v=>v.id===venueId)){setVenueId(data.venues[0].id);setTarget(data.venues[0].nodes.find(n=>n.kind==='platform')?.id||'');}}).catch(e=>setLoadError(e.message));};
@@ -37,11 +37,11 @@ export default function App(){
   const suggestion=drop&&nearby(drop,venues)
   const roadOnly=!!drop;
   const destination=venue?.nodes.find(n=>n.id===target);
-  const customValid=customLat.trim()!==''&&customLon.trim()!==''&&Number.isFinite(Number(customLat))&&Number.isFinite(Number(customLon))&&Math.abs(Number(customLat))<=90&&Math.abs(Number(customLon))<=180;
-  const pickup=useMemo(()=>!station?{lat:0,lon:0}:pickupChoice==='custom'&&customValid?{lat:Number(customLat),lon:Number(customLon)}:pickupChoice==='north'?{lat:station.lat+.018,lon:station.lon-.004}:{lat:station.lat+.008,lon:station.lon-.025},[station,pickupChoice,customLat,customLon,customValid]);
-  const {route,roadLoading,roadError,retryRoad}=useRoadJourney(venue,target,profile,pickup,{bayId,blocked,strict,designatedOnly,maxDistance:profile==='senior'?maxWalk:Infinity},!(pickupChoice==='custom'&&!customValid));
+  const pickup=useMemo(()=>pickupPlace||{lat:42.3601,lon:-71.082},[pickupPlace])
+  const hasIndoor=!!(!roadOnly&&destination&&venue?.edges.length&&venue.dropoffs.length)
+  const {route,roadLoading,roadError,retryRoad}=useRoadJourney(venue,target,profile,pickup,{bayId,blocked,strict,designatedOnly,maxDistance:profile==='senior'?maxWalk:Infinity},true);
   const [picking,setPicking]=useState(false),[locating,setLocating]=useState(false);
-  const pickLocation=point=>{setPickupPlace(point);namePickup(point.name||"");setCustomLat(point.lat.toFixed(6));setCustomLon(point.lon.toFixed(6));setPickupChoice('custom');setPicking(false);};
+  const pickLocation=point=>{setPickupPlace(point);namePickup(point.name||"");setPicking(false);};
   const [panel,show]=useState('compact'),[manual,manualMode]=useState(false)
   function selectBay(id){
     reset();setBay(id);setModal('');setTab('route');show('compact');setCheckpoint('')
@@ -81,20 +81,29 @@ export default function App(){
   useEffect(()=>{reset();setMessage('');},[venueId,target,profile,pickup,strict,designatedOnly,maxWalk,blocked]);
   const advance=()=>{
     if(!route)return;
-    if(stage==='outdoor'){if(progress>=.9){if(roadOnly){setRunning(false);setStage('arrived');setProgress(1);return}setStage('indoor');setMapMode('indoor');setProgress(1);setStep(0);}else setProgress(p=>Math.min(1,p+.1));}
+    if(stage==='outdoor'){if(progress>=.999){if(roadOnly){setRunning(false);setStage('arrived');setProgress(1);return}setStage('indoor');setMapMode('indoor');setProgress(1);setStep(0);}else setProgress(p=>{
+      const next=demoTurn?.after?demoTurn.distance:route.roadDistance
+      return Math.min(1,p+Math.min(.1,(next+7)/Math.max(1,route.roadDistance)))
+    });}
     else if(stage==='indoor'){if(step>=route.indoor.edges.length-1){setStep(route.indoor.nodes.length-1);setStage('arrived');setRunning(false);}else setStep(s=>s+1);}
   };
-  useEffect(()=>{if(!running)return;const timer=setTimeout(advance,stage==='outdoor'?650:3000);return()=>clearTimeout(timer);},[running,stage,progress,step,route]);
-  const currentInstruction=stage==='arrived'?t.arrived:stage==='indoor'&&route?.indoor.edges[step]?instruction(route.indoor.edges[step],route.indoor.nodes[step+1],language):stage==='outdoor'?`${t.driver}: ${route?.bay.name||''}`:'';
+  useEffect(()=>{if(!running)return;const timer=setTimeout(advance,stage==='outdoor'?900:3000);return()=>clearTimeout(timer);},[running,stage,progress,step,route]);
+  const demoTurn=stage==='outdoor'&&route?nextTurn(route.road,progress*route.roadDistance):null
+  const currentInstruction=stage==='arrived'?t.arrived:stage==='indoor'&&route?.indoor.edges[step]?instruction(route.indoor.edges[step],route.indoor.nodes[step+1],language):demoTurn?`${t.driver} · ${demoTurn.announcement}`:'';
   const cue=route?.selectionUnavailable?'Your drop-off is unavailable. Choose another entrance before continuing.':(live.match?.near&&roadOnly?"Near your drop-off. Confirm arrival when ready.":"")||live.status||roadError||(live.off?'Off route. Recalculating…':live.match?.cue||'Calculating from your location…')
+  const guidance=live.active&&live.match&&!live.off&&!live.match.near&&!route?.selectionUnavailable?live.match:null
   const speak=text=>{
     if(!('speechSynthesis' in window)){setMessage('Voice guidance is unavailable in this browser. Written instructions remain available.');return;}
-    window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=languages[language];u.rate=.85;
-    const voices=window.speechSynthesis.getVoices(),match=voices.find(v=>v.lang.startsWith(language));
+    window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=live.active||demoTurn?'en-US':languages[language];u.rate=.85;
+    const voices=window.speechSynthesis.getVoices(),match=voices.find(v=>v.lang.startsWith(u.lang.split('-')[0]));
     if(match)u.voice=match;else if(language!=='en')setMessage('A matching language voice is not installed. Your browser will choose a fallback; written guidance remains available.');
     window.speechSynthesis.speak(u);
   };
-  useEffect(()=>{if(voice&&(live.active||currentInstruction))speak(live.active?cue:currentInstruction);},[voice,currentInstruction,live.active,cue]);
+  const speechKey=guidance?[guidance.index,guidance.phase,guidance.cue].join('|'):live.active?cue:demoTurn?['demo',demoTurn.index,demoTurn.phase].join('|'):currentInstruction
+  useEffect(()=>{
+    if(!voice||!speechKey){window.speechSynthesis?.cancel();return}
+    speak(guidance?.announcement||(live.active?cue:currentInstruction))
+  },[voice,speechKey,language])
   useEffect(()=>()=>window.speechSynthesis?.cancel(),[]);
   const start=()=>{show("compact");if(!route)return;setStage('outdoor');setRunning(true);setProgress(0);setStep(0);setMapMode('outdoor');setView3d(false);setFloor('all');};
   const changeVenue=id=>{setOriginal(null);setBay(null);setDrop(null);setTab("route");setMapMode("outdoor");const v=venues.find(v=>v.id===id);setVenueId(id);setTarget(v.nodes.find(n=>n.kind==='platform')?.id||'');setBlocked([]);};
@@ -111,20 +120,16 @@ export default function App(){
       {loadError?<div className="empty-state" role="alert"><Database size={36}/><h2>Venue data could not be loaded</h2><p>{loadError}</p><button className="primary" onClick={reload}>Retry</button><button className="secondary" onClick={()=>fileInput.current.click()}>Import venue JSON</button></div>:!venue?<div className="loading-state"><span className="spinner"/> Loading your indoor navigation network…</div>:<div className="workspace">
         <aside hidden={panel!=='plan'||live.active} className="planner card" id="planner"><div className="card-heading"><span className="heading-icon"><Navigation size={19}/></span><h2>{t.journey}</h2><button aria-label="Close planner" onClick={()=>show('compact')}><X/></button></div>
           <div className="planner-form">
-          <PlaceSearch label="Pickup" venues={venues} selected={pickupName||[pickup.lat.toFixed(5),pickup.lon.toFixed(5)].join(', ')} choose={pickLocation} map={()=>pin('pickup')}><WheelchairTag place={pickupPlace} language={language}/></PlaceSearch>
+          <PlaceSearch label="Pickup" venues={venues} selected={pickupName||(pickupPlace?[pickup.lat.toFixed(5),pickup.lon.toFixed(5)].join(', '):'Example pickup · Boston')} choose={pickLocation} map={()=>pin('pickup')}><WheelchairTag place={pickupPlace} language={language}/></PlaceSearch>
+          <div className="pickup-actions"><button className="secondary" disabled={locating} onClick={locate}><Navigation size={16}/>{locating?'Locating…':'Use my location'}</button></div>
           <PlaceSearch label="Drop-off" venues={venues} selected={venue.name} choose={chooseDrop} map={()=>pin('drop-off')}><WheelchairTag place={drop||destination} scope={drop?null:'target'} language={language}/></PlaceSearch>
           {roadOnly&&<p className="coverage">{suggestion?<button className="secondary" onClick={openIndoor}>Use {suggestion.name} indoor map</button>:'Road directions only. No indoor map found here.'}</p>}
-          <small>Search uses Photon and OpenStreetMap. Add a city for more precise results.</small>
-          <div className="field-group"><label htmlFor="pickup">{t.from}</label><div className="select-wrap"><span className="pickup-dot"/><select id="pickup" value={pickupChoice} onChange={e=>{setPickupPlace(null);namePickup("");setPickupChoice(e.target.value)}}><option value="west">Example pickup · west of station</option><option value="north">Example pickup · north of station</option><option value="custom">Enter pickup coordinates</option></select><ChevronDown size={16}/></div></div>
-          <div className="pickup-actions"><button className="secondary" disabled={locating} onClick={locate}><Navigation size={16}/>{locating?'Locating…':'Use my location'}</button></div>
-          <p className="field-hint">Pickup coordinates are sent to the road-routing provider. Indoor routes are available only for imported venues.</p>
-          {pickupChoice==='custom'&&<div className="coordinate-inputs"><label>Latitude<input type="number" min="-90" max="90" step="any" value={customLat} onChange={e=>(setPickupPlace(null),namePickup(""),setCustomLat(e.target.value))} placeholder="42.35"/></label><label>Longitude<input type="number" min="-180" max="180" step="any" value={customLon} onChange={e=>(setPickupPlace(null),namePickup(""),setCustomLon(e.target.value))} placeholder="-71.06"/></label>{!customValid&&<small>Enter valid coordinates to calculate a route.</small>}</div>}
-          <div className="connection-dots" aria-hidden="true">⋮</div><div className="field-group"><label htmlFor="venue">{t.venue}</label><div className="select-wrap"><MapPin size={18}/><select id="venue" value={venue.id} onChange={e=>changeVenue(e.target.value)}>{roadOnly&&<option value="outdoor">{venue.name}</option>}{venues.map(v=><option key={v.id} value={v.id}>{v.name} · {v.city||'Venue'}</option>)}</select><ChevronDown size={16}/></div></div>
-          <div hidden={roadOnly} className="field-group destination-field"><label htmlFor="target">{t.target}</label><div className="select-wrap"><TrainFront size={18}/><select id="target" value={target} onChange={e=>{setBay(null);setTarget(e.target.value)}}>{venue.nodes.filter(n=>n.kind==='platform').map(n=><option key={n.id} value={n.id}>{n.name}</option>)}</select><ChevronDown size={16}/></div><span className="field-hint">Choose a platform, not just a station.</span></div>
+          {hasIndoor&&<><div className="field-group destination-field"><label htmlFor="target">{t.target}</label><div className="select-wrap"><TrainFront size={18}/><select id="target" value={target} onChange={e=>{setBay(null);setTarget(e.target.value)}}>{venue.nodes.filter(n=>n.kind==='platform').map(n=><option key={n.id} value={n.id}>{n.name}</option>)}</select><ChevronDown size={16}/></div></div>
           <div className="form-divider"/><h3>{t.mobility}</h3><div className="mobility-grid">{Object.entries(mobilityIcons).map(([key,Icon])=><button key={key} className={`mobility-option ${profile===key?'selected':''}`} aria-pressed={profile===key} onClick={()=>setProfile(key)}><Icon size={23}/><span>{t[key]}</span>{profile===key&&<Check className="option-check" size={13}/>}</button>)}</div>
           {profile==='senior'&&<label className="range-label">Maximum indoor distance <b>{maxWalk} m</b><input type="range" min="50" max="1500" step="50" value={maxWalk} onChange={e=>setMaxWalk(Number(e.target.value))}/></label>}
           <label className="checkbox-row"><input type="checkbox" checked={escort} onChange={e=>setEscort(e.target.checked)}/><Users size={17}/><span>{t.escort}</span></label>{escort&&<p className="field-hint">Preference noted. This prototype does not book staff; arrange assistance with the venue.</p>}
-          <button className="primary find-button" onClick={()=>{reset();show('compact');}}><Route size={18}/>{roadOnly?"Show driving route":t.find}</button><p className="privacy-note"><ShieldCheck size={13}/> Your mobility preferences stay on this device.</p></div>
+          </>}
+          <button className="primary find-button" onClick={()=>{reset();show('compact');}}><Route size={18}/>{roadOnly?"Show driving route":t.find}</button><p className="privacy-note">Search by place, address or latitude, longitude.</p></div>
           <div className="planner-footer"><Leaf size={19}/><div><strong>A smoother way to get there.</strong><p>The right entrance makes all the difference.</p></div></div>
         </aside>
         <section className="journey-panel" ref={routeSection} aria-label="Journey result">
@@ -136,8 +141,9 @@ export default function App(){
           </div>
           <div className="sheet" hidden={panel==='plan'&&!live.active}>
           {picking?<button className="secondary" onClick={()=>setPicking(false)}>Cancel map selection</button>:live.active?<div className="turn">
-            <strong aria-live="polite">{cue}</strong><WheelchairTag language={language} scope={roadOnly?'target':'entrance'} place={drop||route?.bay}/>
-            {live.match&&!live.off&&<p>{live.match.near?route.bay.name:formatDistance(live.match.distance)+' to next instruction · '+formatDistance(live.match.remaining)+' remaining'} · GPS ±{Math.round(live.position.accuracy)} m</p>}
+            <strong aria-live="polite">{guidance?.index>0&&<span className="turn-distance">{guidance.distance<=22?'Now':'In '+formatDistance(guidance.distance)}</span>}{cue}</strong>
+            {guidance?.after&&<span className="then-turn">Then · {guidance.after}</span>}<WheelchairTag language={language} scope={roadOnly?'target':'entrance'} place={drop||route?.bay}/>
+            {live.match&&!live.off&&<p>{live.match.near?route.bay.name:formatDistance(live.match.remaining)+' remaining'} · GPS ±{Math.round(live.position.accuracy)} m</p>}
             {route?.selectionUnavailable&&<button className="secondary" onClick={()=>{live.stop();reset();setModal("bays")}}>Choose another entrance</button>}
             {route&&!route.selectionUnavailable&&live.position&&!live.off&&<button className="primary" onClick={()=>{if(roadOnly){live.stop();setStage("arrived");manualMode(true)}else enter()}}>{roadOnly?"Finish trip":"I'm at the entrance"}</button>}
             {roadError&&<button className="secondary" onClick={retryRoad}>Retry</button>}
@@ -148,7 +154,7 @@ export default function App(){
           {stage==='ready'&&<button className="secondary" onClick={()=>show('plan')}>Edit trip</button>}
           <button className="secondary" onClick={()=>show(panel==='details'?'compact':'details')}>{panel==='details'?'Close':'Details'}</button></div>
           <WheelchairTag place={drop||destination} scope="target" language={language}/>
-          {stage==='ready'&&<><button className="quick-edit" onClick={()=>show('plan')}><Search size={17}/><span>{pickupChoice==='custom'?pickupName||`Pickup · ${pickup.lat.toFixed(4)}, ${pickup.lon.toFixed(4)}`:'Search pickup or drop-off'}</span></button>{suggestion&&<button className="secondary" onClick={openIndoor}>Indoor map available · {suggestion.name}</button>}</>}
+          {stage==='ready'&&<><button className="quick-edit" onClick={()=>show('plan')}><Search size={17}/><span>{pickupPlace?pickupName||`Pickup · ${pickup.lat.toFixed(4)}, ${pickup.lon.toFixed(4)}`:'Search pickup or drop-off'}</span></button>{suggestion&&<button className="secondary" onClick={openIndoor}>Indoor map available · {suggestion.name}</button>}</>}
           {stage==='ready'&&!roadOnly&&<button className="bay-open" onClick={()=>setModal('bays')}><MapPin size={18}/><span>Choose drop-off{route?' · '+(route.alternatives.length+1)+' options':''}</span><ChevronDown size={18}/></button>}
           {route?.selectionUnavailable&&<p role="alert">Your selected drop-off is unavailable. Showing the best reachable alternative.</p>}
           {stage==='ready'&&<div className="launch"><button className="primary" disabled={locating} onClick={begin}><Navigation size={19}/>Start</button>{route&&<span>{Math.ceil((route.roadSeconds+route.indoor.seconds)/60)} min · {formatDistance(route.roadDistance)} drive<br/>{roadOnly?"Road only":Math.round(route.indoor.distance)+" m inside"}</span>}</div>}
@@ -164,7 +170,7 @@ export default function App(){
               {tab==='route'?<ol className="route-steps"><li><span className="step-icon"><CarFront size={17}/></span><div><strong>Drive to {route.bay.name}</strong><p>{formatDistance(route.roadDistance)} · {Math.max(1,Math.ceil(route.roadSeconds/60))} min estimate · OSRM driving route · no live traffic</p></div></li>{route.indoor.edges.map((e,i)=><li key={`${e.id}-${i}`} className={stage==='indoor'&&i===step?'active-step':''}><span className="step-icon">{e.mode===5?<Layers size={17}/>:<Footprints size={17}/>}</span><div><strong>{instruction(e,route.indoor.nodes[i+1],language)}</strong><p>{route.indoor.nodes[i+1].levelName} · {Math.round(e.distance)} m{e.estimated?' · estimated':''}</p></div></li>)}<li><span className="step-icon destination-icon"><Check size={17}/></span><div><strong>{destination?.name}</strong><p>Your indoor destination</p></div></li></ol>:tab==='alternatives'?<Dropoffs language={language} route={route} preferred={bayId} choose={selectBay} locked={stage!=='ready'}/>:<div className="checkpoint-panel"><p>At a signed checkpoint, enter its node ID or a decoded <code>movo:node-id</code> QR value. This demo uses manual position confirmation; it does not track your device indoors.</p><label htmlFor="checkpoint">Checkpoint code</label><div className="checkpoint-input"><input id="checkpoint" value={checkpoint} onChange={e=>setCheckpoint(e.target.value)} placeholder={route.indoor.nodes[0].id}/><button className="secondary" onClick={matchCheckpoint}>Confirm</button></div><details><summary>Show route checkpoint codes</summary>{route.indoor.nodes.map((n,i)=><button className="checkpoint-code" key={`${n.id}-${i}`} onClick={()=>setCheckpoint(n.id)}>{n.id}</button>)}</details></div>}
             </div>
             <details hidden={roadOnly} className="data-notice"><summary><CircleHelp size={16}/> About this route’s accessibility data</summary><ul>{route.warnings.map(w=><li key={w}>{w}</li>)}</ul><p>Driving geometry and travel times come from OSRM using OSM roads. The animation is a simulation; curb-to-door connections are unverified. Indoor distances and times may include estimates. Source: {venue.source?.name||'Imported venue'} · {venue.source?.type||'Custom graph'}. {note}</p></details>
-          </>:<div className="empty-state card" role="status"><Route size={32}/><h2>{roadLoading?'Finding a road route…':roadError?'Road route unavailable':'No matching route'}</h2><p>{roadLoading?'Comparing driving approaches using OpenStreetMap road data.':roadError||(pickupChoice==='custom'&&!customValid?'Enter a valid latitude and longitude.':'No entrance can reach this destination under the selected constraints. Try another destination, adjust the walking limit, or review the route settings.')}</p>{roadError&&<button className="primary" onClick={retryRoad}>Retry road routing</button>}<button className="secondary" onClick={()=>setModal('settings')}>Review route settings</button></div>}
+          </>:<div className="empty-state card" role="status"><Route size={32}/><h2>{roadLoading?'Finding a road route…':roadError?'Road route unavailable':'No matching route'}</h2><p>{roadLoading?'Comparing driving approaches using OpenStreetMap road data.':roadError||('No entrance can reach this destination under the selected constraints. Try another destination, adjust the walking limit, or review the route settings.')}</p>{roadError&&<button className="primary" onClick={retryRoad}>Retry road routing</button>}<button className="secondary" onClick={()=>setModal('settings')}>Review route settings</button></div>}
           </div></>}</div>
         </section>
       </div>}

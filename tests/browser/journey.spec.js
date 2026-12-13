@@ -31,7 +31,7 @@ test('outage recalculates route and strict mode rejects unknown attributes',asyn
   await page.getByRole('button',{name:'Restore demo defaults'}).click();
   await page.getByRole('button',{name:'Close dialog'}).click();
   await expect(page.locator('.dropoff-recommendation')).toBeVisible();
-  await page.getByText('Edit trip').click();await page.getByLabel('Destination venue',{exact:true}).selectOption('place-harsq');await page.getByLabel('Close planner').click();
+  await page.getByText('Edit trip').click();await page.locator('#search-Drop-off').fill('Harvard');await page.locator('.choices button').first().click();await page.getByLabel('Close planner').click();
   await expect(page.locator('.dropoff-recommendation')).toBeVisible();
   await page.getByText('Edit trip').click();await page.getByLabel('Interface language').selectOption('bn');
   await expect(page.locator('#planner')).toContainText('আপনার যাত্রা');
