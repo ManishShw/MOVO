@@ -7,7 +7,8 @@ test('planner, driver-to-indoor transition, checkpoint arrival, and 3D map',asyn
   await expect(page.locator('.dropoff-recommendation strong')).toContainText('Elevator');
   await page.screenshot({path:'test-results/desktop.png',fullPage:true});
   await page.getByRole('button',{name:'Start demo journey',exact:true}).click();
-  await expect(page.locator('.live-instruction')).toContainText('Driver view');
+  await expect(page.locator('.live-instruction')).toContainText('Start on Test Street.');
+  await expect(page.locator('.live-instruction')).not.toContainText('Driver view');
   await expect(page.locator('.live-instruction')).toContainText('Checkpoint',{timeout:15000});
   await page.getByRole('button',{name:'Pause',exact:true}).click();
   await page.getByRole('button',{name:'3D view',exact:true}).click();

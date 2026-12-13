@@ -57,7 +57,7 @@ export function roadInstruction(step) {
   if(type==='on ramp'||type==='off ramp')return 'Take the '+(modifier?modifier+' ':'')+(type==='off ramp'?'exit':'ramp')+(step.destinations?' toward '+step.destinations:road)+'.'
   if(type==='end of road')return 'At the end of the road, turn '+(modifier||'as shown')+road+'.'
   if(type==='exit roundabout'||type==='exit rotary')return 'Exit the roundabout'+road+'.'
-  if(type==='arrive')return 'Arrive at the road approach. Confirm a permitted drop-off and the path to the destination.';
+  if(type==='arrive')return 'Near drop-off. Check where stopping is allowed.';
   if(type==='roundabout'||type==='rotary')return `At the roundabout, take exit ${exit||'shown'}${road}.`;
   return `${type==='turn'?'Turn':type==='merge'?'Merge':type==='fork'?'Keep':'Continue'}${modifier?' '+modifier:''}${road}.`;
 }
