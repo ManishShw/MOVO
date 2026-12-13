@@ -83,7 +83,6 @@
  .maps.panel-details .sheet,.maps .planner{max-height:74dvh}
  .maps .planner{padding:0 0 env(safe-area-inset-bottom)}
  .maps .card-heading{position:sticky;top:0;background:white;z-index:1}
- .maps .sheet:before{content:'';display:block;margin:0 auto 10px;width:42px;height:4px;border-radius:4px;background:#c1cec6}
  .maps .leaflet-bottom{bottom:var(--sheet-height,43dvh)}.maps .fix-map{bottom:calc(var(--sheet-height,43dvh) + 26px)}
  .maps .map-pick-hint,.maps .tile-error{bottom:calc(var(--sheet-height,43dvh) + 60px)}
  .maps .message{top:132px;left:10px;transform:none;width:calc(100vw - 98px);padding:8px 10px}
@@ -148,6 +147,41 @@
 .road-3d .osm-map{background:#dbeae3}
 .prepare-turn{display:block;font-size:.88rem;font-weight:650;color:#fff}
 .maps .three-host .north-toggle{top:160px}
+.maps .panel-handle,.maps .toggle-tools{display:none}
+@media(max-width:800px){
+ .maps .sheet{padding-top:0;scroll-padding-top:48px}
+ .maps .panel-handle{position:sticky;top:0;z-index:8;background:white;display:flex;align-items:center;min-height:44px;justify-content:space-between;color:#144b3b}
+ .maps .panel-grip,.maps .resize-panel,.maps .toggle-tools{display:flex;min-height:44px;min-width:44px;justify-content:center;align-items:center;background:transparent;color:inherit;padding:0}
+ .maps .panel-grip{touch-action:none;user-select:none;flex:1;min-width:0;justify-content:flex-start;gap:10px;padding-left:7px}
+ .maps .panel-grip svg{flex:none}
+ .maps .panel-grip i{position:absolute;left:50%;transform:translateX(-50%);border-radius:10px;width:48px;height:5px;background:#94afa4}
+ .maps .panel-grip span{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .maps .planner .panel-handle{padding-inline:14px}
+ .maps .planner .card-heading{top:44px;padding:8px 16px}
+ .maps .panel-handle[data-size=folded]~*{display:none!important}
+ .maps :is(.sheet,.planner):has(>.panel-handle[data-size=folded]){padding-bottom:env(safe-area-inset-bottom);overflow:hidden}
+ .maps :is(.sheet,.planner):has(>.panel-handle[data-size=tall]){max-height:82dvh}
+ .maps .map-toolbar .toggle-tools{min-width:36px;min-height:40px;color:#19543e}
+ .maps .map-toolbar{justify-content:flex-start}
+ .maps .map-toolbar .segmented button{padding:8px 6px;min-height:36px}
+ .maps .map-toolbar .segmented button svg{display:none}
+ .maps .map-toolbar .map-tools{margin-left:auto}
+ .maps .map-toolbar .map-tools .icon-button{width:34px;height:36px}
+ .maps .trip-head button,.maps .trip-section>button{touch-action:manipulation}
+ .maps .language-select>svg{display:none}
+ .maps .message{top:122px}
+ .maps .map-toolbar.tools-folded>:not(.toggle-tools){display:none}
+ .maps .map-toolbar.tools-folded .toggle-tools{min-width:42px}
+ .maps .map-toolbar:not(.tools-folded) .toggle-tools svg{transform:rotate(180deg)}
+ .maps .trip-section{border-top:1px solid #d7e4dd;min-width:0}
+ .maps .trip-section>button{background:white;color:#104b3c;font-weight:650;font-size:1rem;display:flex;justify-content:space-between;align-items:center;padding:12px 8px;min-height:48px;width:100%;text-align:left}
+ .maps .trip-section>button[aria-expanded=true]{background:#eaf5ee;border-radius:10px}
+ .maps .trip-section>div{padding:6px 2px 12px}
+ .maps .trip-section .checkpoint-input{flex-wrap:wrap}
+ .maps .checkpoint-input input{min-width:0}
+ .maps .details-card,.maps .driving-directions,.maps .trip-section>button{scroll-margin-top:6px}
+ .maps .three-hint{bottom:calc(var(--sheet-height,43dvh) + 10px)}
+}
 @media(max-width:480px){.maps .map-toolbar .view-toggle{min-height:36px;padding-inline:6px}.maps .map-toolbar .view-toggle svg{display:none}}
 
 
