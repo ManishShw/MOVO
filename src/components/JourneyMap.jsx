@@ -6,12 +6,12 @@ export default function JourneyMap({venue,route,mode,currentNode,floor,progress=
   const host=useRef(null),map=useRef(null),moving=useRef(null),layer=useRef(null),clickHandler=useRef({onPick,picking});
   clickHandler.current={onPick,picking};const [tileError,setTileError]=useState(false);
   useEffect(()=>{
-    const m=L.map(host.current,{zoomControl:false,scrollWheelZoom:true}).setView([venue.lat,venue.lon],15);map.current=m;
+    const m=L.map(host.current,{zoomAnimation:false,fadeAnimation:false,zoomControl:false,scrollWheelZoom:true}).setView([venue.lat,venue.lon],15);map.current=m;
     L.control.zoom({position:'topright'}).addTo(m);
     const tiles=L.tileLayer(import.meta.env.VITE_OSM_TILE_URL||'https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>',referrerPolicy:'strict-origin-when-cross-origin'}).addTo(m);
     tiles.on('tileerror',()=>setTileError(true));
     m.on('click',e=>{if(clickHandler.current.picking)clickHandler.current.onPick?.({lat:e.latlng.lat,lon:e.latlng.lng});});
-    const resize=new ResizeObserver(()=>m.invalidateSize());resize.observe(host.current);
+    const resize=new ResizeObserver(()=>{if(map.current===m)m.invalidateSize({animate:false})});resize.observe(host.current);
     return()=>{resize.disconnect();m.remove();map.current=null;};
   },[venue.id]);
   useEffect(()=>{
@@ -37,7 +37,7 @@ export default function JourneyMap({venue,route,mode,currentNode,floor,progress=
       nodes.slice(1).forEach((n,i)=>{if(visible(n)||visible(nodes[i]))L.polyline([coord(nodes[i]),coord(n)],{color:'#087a4c',weight:6}).addTo(group);});
       venue.nodes.filter(n=>visible(n)&&(n.kind==='entrance'||n.kind==='platform')).forEach(n=>dot(n,n.kind==='entrance'?'#176b4d':'#3c6598',`${n.name} · ${n.levelName||n.level}`,5));
     }
-    const bounds=group.getBounds();if(bounds.isValid())m.fitBounds(bounds,{paddingTopLeft:[innerWidth>800?425:32,130],paddingBottomRight:[45,innerWidth>800?70:Math.min(310,innerHeight*.43)],maxZoom:mode==='indoor'?19:16});
+    const bounds=group.getBounds();if(bounds.isValid())m.fitBounds(bounds,{animate:false,paddingTopLeft:[innerWidth>800?425:32,130],paddingBottomRight:[45,innerWidth>800?70:Math.min(310,innerHeight*.43)],maxZoom:mode==='indoor'?19:16});
     return()=>group.remove();
   },[venue,route,mode,floor,pickup]);
   useEffect(()=>{
