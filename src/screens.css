@@ -106,5 +106,13 @@
 .bay-choice span span{font-size:.9rem;color:#43594b}
 .bay-choice small{font-size:.85rem;font-weight:650;color:#176b4d}
 .bay-list>.secondary{width:100%}
+.maps .wheel-tag,.maps .bay-choice .wheel-tag,.maps .dropoff-recommendation .wheel-tag{display:inline-flex;align-items:center;gap:6px;margin:6px 0;padding:5px 9px;border-radius:10px;font-size:.875rem;font-weight:600;letter-spacing:normal;line-height:1.35;color:var(--tag-ink);background:var(--tag-bg);text-align:left}
+.wheel-yes{--tag-bg:#def5e5;--tag-ink:#115538}
+.wheel-no{--tag-bg:#ffe4e3;--tag-ink:#902427}
+.wheel-limited{--tag-bg:#fff0cd;--tag-ink:#734607}
+.wheel-unknown{--tag-bg:#eef1f4;--tag-ink:#3a4856}
+.maps.high-contrast .wheel-tag{border:2px solid currentColor}
+.maps.large-text .wheel-tag{font-size:1rem}
+
 
 

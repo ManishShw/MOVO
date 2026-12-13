@@ -5,7 +5,7 @@ const cache=new Map()
 export function nearby(point,venues){
  return venues.map(v=>({v,d:Math.min(haversine(point,v),...v.dropoffs.map(b=>haversine(point,b)))})).filter(x=>x.d<160).sort((a,b)=>a.d-b.d)[0]?.v
 }
-export default function PlaceSearch({label,venues,selected,choose,map}){
+export default function PlaceSearch({label,venues,selected,choose,map,children}){
  const [query,type]=useState(''),[results,list]=useState([]),[status,note]=useState('')
  const pending=useRef()
  useEffect(()=>()=>pending.current?.abort(),[])
@@ -26,7 +26,7 @@ export default function PlaceSearch({label,venues,selected,choose,map}){
     const data=await res.json()
     const items=data.features.map(({geometry,properties:p})=>{
      const [lon,lat]=geometry.coordinates
-     return {lon,lat,name:[...new Set([p.name,[p.housenumber,p.street].filter(Boolean).join(' '),p.city,p.state,p.country].filter(Boolean))].join(', ')}
+     return {lon,lat,osmType:p.osm_type,osmId:Number(p.osm_id),wheelchair:p.wheelchair??p.extra?.wheelchair??p.extratags?.wheelchair,name:[...new Set([p.name,[p.housenumber,p.street].filter(Boolean).join(' '),p.city,p.state,p.country].filter(Boolean))].join(', ')}
     }).filter(p=>p.name&&Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180)
     cache.set(q,items)
    }
@@ -39,7 +39,7 @@ export default function PlaceSearch({label,venues,selected,choose,map}){
   <form onSubmit={search}><input id={'search-'+label} type="search" placeholder="Search an address or place" value={query} onChange={e=>clear(e.target.value)}/><button className="primary" aria-label={'Search '+label} disabled={status==='Searching…'}><Search size={19}/></button></form>
   {status&&<p role="status">{status}</p>}
   <div className="choices">{[...local,...results].map((p,i)=><button key={i} onClick={()=>{clear('');choose(p)}}><MapPin size={17}/>{p.name}{p.id?' · Indoor map available':''}</button>)}</div>
-  <small>{selected}</small>
+  <small>{selected}</small>{children}
   <button className="pin-action" onClick={map}><MapPin size={16}/>Choose {label.toLowerCase()} on map</button>
  </div>
 }
