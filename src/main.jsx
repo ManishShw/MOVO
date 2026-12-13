@@ -2,4 +2,11 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import './styles.css';
-createRoot(document.getElementById('root')).render(<React.StrictMode><App/></React.StrictMode>);
+import './screens.css';
+const Landing=React.lazy(()=>import('./components/Landing'));
+function Screens(){
+ const [hash,set]=React.useState(location.hash)
+ React.useEffect(()=>{const sync=()=>set(location.hash);window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync)},[])
+ return hash==='#map'?<App/>:<React.Suspense fallback={<p>Loading MOVO…</p>}><Landing/></React.Suspense>
+}
+createRoot(document.getElementById('root')).render(<React.StrictMode><Screens/></React.StrictMode>);

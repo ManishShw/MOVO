@@ -2,11 +2,11 @@ import {useEffect,useRef,useState} from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {pointAlongRoute} from '../lib/roads';
-export default function JourneyMap({venue,route,mode,currentNode,floor,progress=0,pickup,onPick,picking=false}) {
+export default function JourneyMap({venue,route,mode,currentNode,floor,progress=0,pickup,gps,onPick,picking=false}) {
   const host=useRef(null),map=useRef(null),moving=useRef(null),layer=useRef(null),clickHandler=useRef({onPick,picking});
   clickHandler.current={onPick,picking};const [tileError,setTileError]=useState(false);
   useEffect(()=>{
-    const m=L.map(host.current,{zoomControl:false,scrollWheelZoom:false}).setView([venue.lat,venue.lon],15);map.current=m;
+    const m=L.map(host.current,{zoomControl:false,scrollWheelZoom:true}).setView([venue.lat,venue.lon],15);map.current=m;
     L.control.zoom({position:'topright'}).addTo(m);
     const tiles=L.tileLayer(import.meta.env.VITE_OSM_TILE_URL||'https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>',referrerPolicy:'strict-origin-when-cross-origin'}).addTo(m);
     tiles.on('tileerror',()=>setTileError(true));
@@ -37,7 +37,7 @@ export default function JourneyMap({venue,route,mode,currentNode,floor,progress=
       nodes.slice(1).forEach((n,i)=>{if(visible(n)||visible(nodes[i]))L.polyline([coord(nodes[i]),coord(n)],{color:'#087a4c',weight:6}).addTo(group);});
       venue.nodes.filter(n=>visible(n)&&(n.kind==='entrance'||n.kind==='platform')).forEach(n=>dot(n,n.kind==='entrance'?'#176b4d':'#3c6598',`${n.name} · ${n.levelName||n.level}`,5));
     }
-    const bounds=group.getBounds();if(bounds.isValid())m.fitBounds(bounds,{paddingTopLeft:[35,100],paddingBottomRight:[40,55],maxZoom:mode==='indoor'?19:16});
+    const bounds=group.getBounds();if(bounds.isValid())m.fitBounds(bounds,{paddingTopLeft:[innerWidth>800?425:32,130],paddingBottomRight:[45,innerWidth>800?70:Math.min(310,innerHeight*.43)],maxZoom:mode==='indoor'?19:16});
     return()=>group.remove();
   },[venue,route,mode,floor,pickup]);
   useEffect(()=>{
@@ -45,5 +45,13 @@ export default function JourneyMap({venue,route,mode,currentNode,floor,progress=
     const p=mode==='outdoor'&&progress>0?pointAlongRoute(route?.road?.geometry.coordinates,progress):mode==='indoor'&&currentNode&&(floor==='all'||String(currentNode.level)===String(floor))?[currentNode.lon,currentNode.lat]:null;
     if(p)moving.current=L.circleMarker([p[1],p[0]],{radius:9,color:'#fff',weight:3,fillColor:'#e59820',fillOpacity:1}).addTo(m);
   },[route,mode,progress,currentNode,floor]);
+  useEffect(()=>{
+    if(!gps||mode!=='outdoor')return
+    const m=map.current,p=[gps.lat,gps.lon]
+    const dot=L.circleMarker(p,{radius:10,color:'white',weight:3,fillColor:'#166cf3',fillOpacity:1}).addTo(m)
+    m.setView(p,17,{animate:false})
+    m.panBy([innerWidth>800?-180:0,innerWidth>800?0:85],{animate:false})
+    return()=>dot.remove()
+  },[gps,mode,route])
   return <div className={`osm-wrapper ${picking?'picking-location':''}`}><div className="osm-map" ref={host} role="region" aria-label="OpenStreetMap street map"/>{picking&&<div className="map-pick-hint">Click a road to set your pickup. You can also enter coordinates.</div>}{tileError&&<div className="tile-error" role="status">Some map tiles could not load. Check your connection, then reload.</div>}<a className="fix-map" href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">Report a map issue</a></div>;
 }

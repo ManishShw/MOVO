@@ -2,19 +2,19 @@ import {test,expect} from '@playwright/test';
 import {mockRoads} from './osm-fixture';
 test('OSM attribution, map pickup, and GPS pickup work',async({page,context})=>{
   await mockRoads(page);await context.grantPermissions(['geolocation']);await context.setGeolocation({latitude:42.355,longitude:-71.062});
-  await page.goto('/');await expect(page.locator('.dropoff-recommendation')).toBeVisible();
+  await page.goto('/#map');await expect(page.locator('.dropoff-recommendation')).toBeVisible();
   await expect(page.getByRole('link',{name:'OpenStreetMap contributors'})).toBeVisible();
-  await page.getByRole('button',{name:'Choose on map'}).click();await page.locator('.osm-map').click({position:{x:320,y:240}});
-  await expect(page.getByLabel('Starting point',{exact:true})).toHaveValue('custom');
-  expect(Number(await page.getByLabel('Latitude',{exact:true}).inputValue())).toBeGreaterThan(40);
-  await page.getByRole('button',{name:'Use my location'}).click();await expect(page.getByLabel('Latitude',{exact:true})).toHaveValue('42.355000');
+  await page.getByText('Edit trip').click();await page.getByRole('button',{name:'Choose on map'}).click();await page.locator('.osm-map').click({position:{x:320,y:240}});
+  await expect(page.locator('#pickup')).toHaveValue('custom');
+  expect(Number(await page.locator('.coordinate-inputs input').first().inputValue())).toBeGreaterThan(40);
+  await page.getByText('Edit trip').click();await page.getByRole('button',{name:'Use my location'}).click();await expect(page.getByLabel('Latitude',{exact:true})).toHaveValue('42.355000');await page.getByLabel('Close planner').click();
   await expect(page.locator('.dropoff-recommendation')).toBeVisible();
-  await page.getByText('Driving directions ·',{exact:false}).click();await expect(page.locator('.driving-directions')).toContainText('Test Street');
+  await page.getByText('Details',{exact:true}).click();await page.getByText('Driving directions ·',{exact:false}).click();await expect(page.locator('.driving-directions')).toContainText('Test Street');
 });
 test('road outage clears previous route and never draws a fake replacement',async({page})=>{
-  await mockRoads(page);await page.goto('/');await expect(page.locator('.dropoff-recommendation')).toBeVisible();
+  await mockRoads(page);await page.goto('/#map');await expect(page.locator('.dropoff-recommendation')).toBeVisible();
   await page.route('https://routing.openstreetmap.de/**',r=>r.abort());
-  await page.getByLabel('Starting point',{exact:true}).selectOption('north');
+  await page.getByText('Edit trip').click();await page.getByLabel('Starting point',{exact:true}).selectOption('north');await page.getByLabel('Close planner').click();
   await expect(page.locator('.dropoff-recommendation')).toHaveCount(0);
   await expect(page.getByRole('heading',{name:'Road route unavailable'})).toBeVisible();
   await expect(page.getByText('No estimated road line is substituted.',{exact:false})).toBeVisible();
@@ -22,7 +22,7 @@ test('road outage clears previous route and never draws a fake replacement',asyn
 });
 test('GPS denial leaves the existing pickup intact',async({page})=>{
   await mockRoads(page);await page.addInitScript(()=>{navigator.geolocation.getCurrentPosition=(_ok,fail)=>fail({code:1});});
-  await page.goto('/');await expect(page.locator('.dropoff-recommendation')).toBeVisible();
-  await page.getByRole('button',{name:'Use my location'}).click();await expect(page.getByRole('status')).toContainText('permission was denied');
-  await expect(page.getByLabel('Starting point',{exact:true})).toHaveValue('west');
+  await page.goto('/#map');await expect(page.locator('.dropoff-recommendation')).toBeVisible();
+  await page.getByText('Edit trip').click();await page.getByRole('button',{name:'Use my location'}).click();await expect(page.getByRole('status')).toContainText('permission was denied');
+  await expect(page.locator('#pickup')).toHaveValue('west');
 });
