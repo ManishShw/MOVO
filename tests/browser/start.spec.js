@@ -15,7 +15,7 @@ test('Start takes over pending location request and retries after denial',async(
  await page.goto('/#map')
  await page.getByText('Where to?').click()
  await page.locator('#search-Drop-off').fill('42.35, -71.06')
- await page.getByLabel('Search Drop-off',{exact:true}).click()
+ await page.getByLabel('Drop-off',{exact:true}).press('Enter')
  await page.getByLabel('Close planner').click()
  await page.getByRole('button',{name:'Start',exact:true}).click()
  await expect(page.locator('.turn')).toContainText('Allow location')

@@ -11,7 +11,6 @@ test('wheelchair status follows the selected feature and clears on untagged pins
  await page.getByText('Edit trip').click()
  for(const [i,label] of ['Not wheelchair accessible','Limited wheelchair access','Wheelchair accessible','Not wheelchair accessible'].entries()){
   await page.getByLabel('Drop-off',{exact:true}).fill('test')
-  await page.getByLabel('Search Drop-off',{exact:true}).click()
   await page.getByText('Test '+i,{exact:true}).click()
   await expect(page.locator('.place-search').last().locator('.wheel-tag')).toContainText(label)
  }

@@ -13,7 +13,7 @@ test('OSM attribution, map pickup, and GPS pickup work',async({page,context})=>{
 test('road outage clears previous route and never draws a fake replacement',async({page})=>{
   await mockRoads(page);await page.goto('/#map');await page.getByRole('button',{name:'Try demo'}).click();await expect(page.locator('.dropoff-recommendation')).toBeVisible();
   await page.route('https://routing.openstreetmap.de/**',r=>r.abort());
-  await page.getByText('Edit trip').click();await page.locator('#search-Pickup').fill('42.345, -71.091');await page.getByLabel('Search Pickup',{exact:true}).click();await page.getByLabel('Close planner').click();
+  await page.getByText('Edit trip').click();await page.locator('#search-Pickup').fill('42.345, -71.091');await page.getByLabel('Pickup',{exact:true}).press('Enter');await page.getByLabel('Close planner').click();
   await expect(page.locator('.dropoff-recommendation')).toHaveCount(0);
   await expect(page.getByRole('heading',{name:'Road route unavailable'})).toBeVisible();
   await expect(page.getByText('No estimated road line is substituted.',{exact:false})).toBeVisible();

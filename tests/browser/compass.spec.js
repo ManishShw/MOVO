@@ -28,7 +28,7 @@ test('manual pickup wins over delayed GPS',async({page})=>{
  await page.goto('/#map')
  await page.getByText('Where to?').click()
  await page.locator('#search-Pickup').fill('22.57, 88.36')
- await page.getByLabel('Search Pickup',{exact:true}).click()
+ await page.getByLabel('Pickup',{exact:true}).press('Enter')
  await page.evaluate(()=>window.fix())
  await expect(page.locator('#search-Pickup')).toHaveAttribute('placeholder',/22[.]57/)
 })

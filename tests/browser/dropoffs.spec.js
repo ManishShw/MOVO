@@ -28,7 +28,6 @@ test('offer nearby indoor data while preserving the exact destination',async({pa
  await page.goto('/#map');await page.getByRole('button',{name:'Try demo'}).click()
  await page.getByText('Edit trip').click()
  await page.getByLabel('Drop-off',{exact:true}).fill('My chosen pin')
- await page.getByLabel('Search Drop-off',{exact:true}).click()
  await page.locator('.choices button').first().click()
  await page.getByText('Use South Station indoor map').click()
  await expect(page.getByLabel('Indoor destination',{exact:true})).toBeVisible()

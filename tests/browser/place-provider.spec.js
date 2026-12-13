@@ -6,7 +6,6 @@ test('real search and road route in Kolkata',async({page})=>{
  await page.getByText('Where to?').click()
  for(const [label,q] of [['Pickup','Howrah Station Kolkata'],['Drop-off','Victoria Memorial Kolkata']]){
   await page.getByLabel(label,{exact:true}).fill(q)
-  await page.getByLabel('Search '+label,{exact:true}).click()
   await page.locator('.choices button').first().click({timeout:16000})
  }
  await page.getByLabel('Close planner').click()
