@@ -95,12 +95,14 @@ export function planJourney(venue, target, key, pickup, options={}) {
   }
   candidates.sort((a,b)=>a.score-b.score || a.bay.id.localeCompare(b.bay.id));
   if(!candidates.length) return null;
-  const best=candidates[0], warnings=[];
+  const recommendedId=candidates[0].bay.id;
+  const preferred=candidates.find(c=>c.bay.id===options.bayId);
+  const best=preferred||candidates[0], warnings=[];
   if(!best.bay.designated) warnings.push('Entrance candidate only: a designated vehicle drop-off bay has not been verified.');
   if(best.indoor.edges.some(e=>e.width==null || e.slope==null)) warnings.push('Some corridor widths and slopes are not supplied by the feed.');
   if(best.indoor.edges.some(e=>e.status==='unknown')) warnings.push('Facility availability is not live. Confirm elevator service before travelling.');
   if(key==='vision' && best.indoor.edges.some(e=>e.tactile!==true)) warnings.push('A continuous tactile path has not been verified.');
-  return {...best,alternatives:candidates.slice(1),warnings};
+  return {...best,recommendedId,selectionUnavailable:!!options.bayId&&!preferred,alternatives:candidates.filter(c=>c!==best),warnings};
 }
 export function instruction(edge, target, language='en') {
   const distance=Math.round(edge.distance??edge.length??0), name=edge.sign || target.name, level=target.levelName||`Level ${target.level}`;

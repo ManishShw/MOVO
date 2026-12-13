@@ -19,7 +19,7 @@ app.post('/api/route',async(req,res,next)=>{
     if(!['wheelchair','senior','vision','standard'].includes(profile) || !Number.isFinite(pickup?.lat) || !Number.isFinite(pickup?.lon) || Math.abs(pickup.lat)>90 || Math.abs(pickup.lon)>180 || (options.maxDistance!=null && (!Number.isFinite(options.maxDistance)||options.maxDistance<0)) || (options.blocked!=null && (!Array.isArray(options.blocked)||options.blocked.some(x=>typeof x!=='string')))) return res.status(400).json({error:'Invalid routing request.'});
     const venue=(await venues()).venues.find(v=>v.id===venueId);
     if(!venue) return res.status(404).json({error:'Venue not found.'});
-    const route=await planRoadJourney(venue,target,profile,pickup,{blocked:options.blocked,strict:options.strict,designatedOnly:options.designatedOnly,maxDistance:options.maxDistance});
+    const route=await planRoadJourney(venue,target,profile,pickup,{bayId:typeof options.bayId==='string'?options.bayId:null,blocked:options.blocked,strict:options.strict,designatedOnly:options.designatedOnly,maxDistance:options.maxDistance});
     res.status(route?200:422).json(route?{route}:{error:'No route meets these constraints.'});
   }catch(e){next(e);}
 });
