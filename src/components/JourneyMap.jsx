@@ -1,19 +1,16 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,useMemo} from 'react';
+import {routeSampler} from '../lib/demo'
 import {useCompass} from '../lib/useCompass'
 import L from 'leaflet';
 import 'leaflet-rotate';
 import 'leaflet/dist/leaflet.css';
 import {direction as bearingBetween} from '../lib/live'
 import {pointAlongRoute} from '../lib/roads';
-export default function JourneyMap({chooseRoad,dropName,tilted,demo,venue,route,mode,currentNode,floor,progress=0,pickup,gps,heading,sensor,north,toggleNorth,following,onPick,picking=false}) {
+export default function JourneyMap({motion,step,chooseRoad,dropName,tilted,demo,venue,route,mode,currentNode,floor,progress=0,pickup,gps,heading,sensor,north,toggleNorth,following,onPick,picking=false}) {
   const initialized=useRef(false),fitted=useRef(null)
-  const sim=demo&&route?.road?route.road.geometry.coordinates:null
-  const at=f=>{const [lon,lat]=pointAlongRoute(sim,Math.min(1,f));return {lon,lat}}
-  if(sim){
-    gps=at(progress)
-    heading=bearingBetween(gps,at(progress+.002))
-    following=tilted
-  }
+  const sim=motion&&mode==='outdoor'?route.road.geometry.coordinates:null
+  const sample=useMemo(()=>sim?routeSampler(sim):null,[sim])
+  if(sim)following=tilted
   const compass=useCompass(sensor&&!north,heading)
   const rotating=!north&&(sensor||following)
   const host=useRef(null),map=useRef(null),moving=useRef(null),layer=useRef(null),clickHandler=useRef({onPick,picking});
@@ -88,27 +85,68 @@ export default function JourneyMap({chooseRoad,dropName,tilted,demo,venue,route,
   const lat=position?.lat,lon=position?.lon
   const navigating=following||!!sim
   const arrowHeading=(mode==='indoor'||sim?heading:compass??heading)??0
+  const arrow=useRef(null),dial=useRef(null)
+  const visible=navigating&&(!!motion||lat!=null&&lon!=null)
   useEffect(()=>{
-    if(!navigating||lat==null||lon==null)return
+    if(!visible)return
     const icon=L.divIcon({
       className:'navigation-arrow',iconSize:[42,42],iconAnchor:[21,21],
       html:'<svg role="img" aria-label="Current location" viewBox="0 0 42 42"><path d="M21 3 L37 37 L21 30 L5 37 Z" fill="#1465ed" stroke="white" stroke-width="3" stroke-linejoin="round"/><path d="M21 8 L33 33 L21 28 Z" fill="#083fbb"/></svg>'
     })
-    const marker=L.marker([lat,lon],{icon,interactive:false,keyboard:false,rotateWithView:true,rotation:arrowHeading*Math.PI/180,zIndexOffset:1000}).addTo(map.current)
-    return()=>marker.remove()
-  },[navigating,lat,lon,arrowHeading])
+    arrow.current=L.marker(map.current.getCenter(),{icon,interactive:false,keyboard:false,rotateWithView:true,zIndexOffset:1000}).addTo(map.current)
+    return()=>{arrow.current.remove();arrow.current=null}
+  },[visible])
+  useEffect(()=>{
+    if(!motion&&arrow.current)arrow.current.setLatLng([lat,lon]).setRotation(arrowHeading*Math.PI/180)
+  },[motion,visible,lat,lon,arrowHeading])
+  useEffect(()=>{
+    if(!motion||!arrow.current)return
+    const m=map.current,marker=arrow.current
+    const end=route.indoor.nodes[step+1]||currentNode
+    const at=sample||(t=>({lat:currentNode.lat+t*(end.lat-currentNode.lat),lon:currentNode.lon+t*(end.lon-currentNode.lon)}))
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+    const look=Math.min(.02,12/Math.max(1,route.roadDistance))
+    let last=0
+    function draw(t){
+      const now=performance.now()
+      if(reduced&&last&&now-last<450&&t<1)return
+      last=now
+      const p=at(t),pos=L.latLng(p.lat,p.lon)
+      const course=sample?bearingBetween(at(t-look),at(t+look)):heading
+      if(following&&!initialized.current){
+        m.setView(pos,sample?16:19,{animate:false})
+        initialized.current=true
+      }
+      if(following){
+        const desired=north?0:-(course??0)
+        const delta=((desired-m.getBearing()+540)%360+360)%360-180
+        if(Math.abs(delta)>.1){
+          m.setBearing(m.getBearing()+delta*(reduced?1:.16))
+          if(dial.current)dial.current.style.transform='rotate('+m.getBearing()+'deg)'
+        }
+        const offset=m.latLngToContainerPoint(pos).subtract(m.getSize().divideBy(2))
+          .add([innerWidth>800?-180:0,innerWidth>800?0:85]).round()
+        if(offset.x||offset.y)m.panBy(offset,{animate:false})
+      }
+      marker.setLatLng(pos).setRotation((course??0)*Math.PI/180)
+    }
+    motion.draw=draw
+    draw(motion.fraction)
+    return()=>{motion.draw=null}
+  },[motion,following,heading,sample,route,currentNode,step,north])
   useEffect(()=>{
     if(!following){initialized.current=false;fitted.current=null;return}
+    if(motion)return
     if(lat==null||lon==null)return
     const m=map.current,p=[lat,lon]
     if(initialized.current)m.panTo(p,{animate:false})
     else {m.setView(p,mode==="indoor"?19:tilted?16:17,{animate:false});initialized.current=true}
     m.panBy([innerWidth>800?-180:0,innerWidth>800?0:85],{animate:false})
-  },[lat,lon,mode,route,following,floor,tilted])
+  },[lat,lon,mode,route,following,floor,tilted,motion])
   const [bearing,setBearing]=useState(0)
   useEffect(()=>{
     const m=map.current
-    if(!m)return
+    if(!m||motion&&following)return
     const direction=compass??(following?heading:null)
     const target=rotating&&Number.isFinite(direction)?-direction:0
     const start=m.getBearing(),delta=((target-start+540)%360+360)%360-180
@@ -123,6 +161,6 @@ export default function JourneyMap({chooseRoad,dropName,tilted,demo,venue,route,
     }
     frame=requestAnimationFrame(animate)
     return()=>cancelAnimationFrame(frame)
-  },[heading,compass,rotating,following,mode])
-  return <div className={`osm-wrapper ${tilted?'road-3d':''} ${picking?'picking-location':''}`}><div className="osm-map" ref={host} role="region" aria-label="OpenStreetMap street map"/>{<button className="north-toggle" aria-label={rotating?'Switch to north up':'Follow phone heading'} onClick={toggleNorth}><b style={{transform:'rotate('+bearing+'deg)'}}>N</b>{!rotating?'North up':compass!=null?'Compass':following?'Follow':'Waiting…'}</button>}{picking&&<div className="map-pick-hint">Click a road to set your {picking}. You can also enter coordinates.</div>}{tileError&&<div className="tile-error" role="status">Some map tiles could not load. Check your connection, then reload.</div>}<a className="fix-map" href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">Report a map issue</a></div>;
+  },[heading,compass,rotating,following,mode,motion])
+  return <div className={`osm-wrapper ${tilted?'road-3d':''} ${picking?'picking-location':''}`}><div className="osm-map" ref={host} role="region" aria-label="OpenStreetMap street map"/>{<button className="north-toggle" aria-label={rotating?'Switch to north up':'Follow phone heading'} onClick={toggleNorth}><b ref={dial} style={{transform:'rotate('+bearing+'deg)'}}>N</b>{!rotating?'North up':compass!=null?'Compass':following?'Follow':'Waiting…'}</button>}{picking&&<div className="map-pick-hint">Click a road to set your {picking}. You can also enter coordinates.</div>}{tileError&&<div className="tile-error" role="status">Some map tiles could not load. Check your connection, then reload.</div>}<a className="fix-map" href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">Report a map issue</a></div>;
 }

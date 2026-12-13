@@ -6,6 +6,7 @@ import { instruction, validateVenue } from './lib/routing';
 import { strings } from './lib/i18n';
 import {usePlaceName} from './lib/usePlaceName'
 import {useLive} from './lib/live';
+import {demoClock} from './lib/demo'
 import PlaceSearch,{nearby} from './components/PlaceSearch'
 import {indoorHeading,indoorPreview,nextTurn} from './lib/live'
 import Dropoffs from './components/Dropoffs'
@@ -121,17 +122,45 @@ export default function App(){
   const elevators=useMemo(()=>venue?[...new Map(venue.edges.filter(e=>e.mode===5).map(e=>[e.facilityId||e.id,{id:e.facilityId||e.id,name:e.facilityId?`Elevator ${e.facilityId}`:e.name||e.id}])).values()]:[],[venue]);
   const reset=()=>{if(manual)setSensor(false);manualMode(false);setRunning(false);setStage('ready');setProgress(0);setStep(0);setFloor('all');window.speechSynthesis?.cancel();};
   useEffect(()=>{reset();setMessage('');},[venueId,target,profile,pickup,strict,designatedOnly,maxWalk,blocked]);
-  const advance=()=>{
-    if(!route)return;
-    if(stage==='outdoor'){if(progress>=.999){if(roadOnly){setRunning(false);setStage('arrived');setProgress(1);return}setStage('indoor');setMapMode('indoor');setProgress(1);setStep(0);}else setProgress(p=>{
-      const left=demoTurn?.distance??0
-      // Stop at each warning even when a demo tick covers a long distance.
-      const advanceBy=!demoTurn?.after?route.roadDistance:left>300?left-280:left>100?left-90:left>22?left-18:left+7
-      return Math.min(1,p+Math.min(.1,advanceBy/Math.max(1,route.roadDistance)))
-    });}
-    else if(stage==='indoor'){if(step>=route.indoor.edges.length-1){setStep(route.indoor.nodes.length-1);setStage('arrived');setRunning(false);}else setStep(s=>s+1);}
-  };
-  useEffect(()=>{if(!running)return;const timer=setTimeout(advance,stage==='outdoor'?900:3000);return()=>clearTimeout(timer);},[running,stage,progress,step,route]);
+  const motion=useMemo(()=>!manual&&route&&['outdoor','indoor'].includes(stage)
+    ?demoClock(stage==='outdoor'?route.road:null):null,[manual,route,stage,step])
+  function completeLeg(){
+    if(stage==='outdoor'){
+      setProgress(1)
+      if(roadOnly){setRunning(false);setStage('arrived');return}
+      setStage('indoor');setMapMode('indoor');setStep(0)
+    }else if(stage==='indoor'){
+      if(step>=route.indoor.edges.length-1){setStep(route.indoor.nodes.length-1);setStage('arrived');setRunning(false)}
+      else setStep(s=>s+1)
+    }
+  }
+  function advance(){
+    if(!route)return
+    if(stage==='outdoor'&&motion.fraction<.999){
+      const left=nextTurn(route.road,motion.fraction*route.roadDistance).distance
+      motion.seek(Math.min(1,motion.fraction+Math.min(.1,(left+7)/Math.max(1,route.roadDistance))))
+      setProgress(motion.fraction)
+    }else completeLeg()
+  }
+  useEffect(()=>{
+    if(!running||!motion)return
+    let frame,last,shown=0
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+    function animate(now){
+      const dt=last==null?0:Math.min(100,now-last)
+      last=now
+      if(!document.hidden){
+        const done=motion.tick(dt)
+        if(stage==='outdoor'&&now-shown>=(reduced?500:120)){
+          shown=now;setProgress(motion.fraction)
+        }
+        if(done){completeLeg();return}
+      }
+      frame=requestAnimationFrame(animate)
+    }
+    frame=requestAnimationFrame(animate)
+    return()=>cancelAnimationFrame(frame)
+  },[running,motion])
   const demoTurn=stage==='outdoor'&&route?nextTurn(route.road,progress*route.roadDistance):null
   const currentInstruction=stage==='arrived'?t.arrived:stage==='indoor'&&route?.indoor.edges[step]?[instruction(route.indoor.edges[step],route.indoor.nodes[step+1],language),indoorPreview(route.indoor.nodes,step,language)].filter(Boolean).join(' '):demoTurn?demoTurn.announcement:'';
   useEffect(()=>{if(modal==='directions'&&!live.issue)setModal('')},[live.issue,modal])
@@ -180,7 +209,7 @@ export default function App(){
         <section className="journey-panel" ref={routeSection} aria-label="Journey result">
           <div className="map-card card"><div className="map-toolbar"><div className="segmented"><button className={mapMode==='outdoor'?'active':''} onClick={()=>{setMapMode('outdoor')}}><CarFront size={16}/>{t.outdoor}</button><button className={mapMode==='indoor'?'active':''} disabled={live.active||roadOnly} onClick={()=>{setPicking(false);setMapMode('indoor')}}><Building2 size={16}/>{t.indoor}</button></div><div className="map-tools">{mapMode==='indoor'&&<><select aria-label="Displayed floor" className="floor-select" disabled={view3d&&stage==='indoor'} value={floor} onChange={e=>setFloor(e.target.value)}><option value="all">All levels</option>{[...new Set(venue.nodes.map(n=>n.level))].sort((a,b)=>b-a).map(l=><option key={l} value={l}>{venue.nodes.find(n=>n.level===l)?.levelName} ({l})</option>)}</select></>}{!picking&&!browsing&&<button className={`view-toggle ${view3d?'active':''}`} aria-pressed={view3d} onClick={()=>setView3d(v=>!v)}><Layers size={16}/>{view3d?'2D map':'3D view'}</button>}<button className="icon-button" disabled={live.active||roadOnly} aria-label="Route and elevator settings" onClick={()=>setModal('settings')}><SlidersHorizontal size={18}/></button></div></div>
             <div className="map-viewport">
-              {mapMode==='indoor'&&view3d?<Suspense fallback={<div className="loading-state">Loading 3D venue…</div>}><Venue3D following={stage==='indoor'} step={step} venue={venue} route={route} currentNode={currentNode} floor={floor}/></Suspense>:<JourneyMap chooseRoad={!live.active&&stage==='ready'?chooseRoad:null} dropName={dropName} tilted={view3d&&mapMode==='outdoor'} demo={stage==='outdoor'} key={`${venue.id}-${mapMode}`} venue={venue} route={route} mode={mapMode} currentNode={currentNode} floor={floor} pickup={pickup} progress={progress} gps={live.position} heading={mapMode==='indoor'&&stage==='indoor'?indoorHeading(route?.indoor.nodes||[],step):live.position?.heading??live.match?.heading} sensor={sensor} north={north} toggleNorth={()=>{if(north||!sensor&&!live.active&&!manual){enableSensor();setNorth(false)}else{setNorth(true);setSensor(false)}}} following={live.active||stage==='indoor'&&mapMode==='indoor'} onPick={p=>{if(picking==='drop-off')chooseDrop(p);else pickLocation(p)}} picking={mapMode==='outdoor'?picking:false}/>}
+              {mapMode==='indoor'&&view3d?<Suspense fallback={<div className="loading-state">Loading 3D venue…</div>}><Venue3D motion={stage==='indoor'?motion:null} following={stage==='indoor'} step={step} venue={venue} route={route} currentNode={currentNode} floor={floor}/></Suspense>:<JourneyMap motion={stage===mapMode?motion:null} step={step} chooseRoad={!live.active&&stage==='ready'?chooseRoad:null} dropName={dropName} tilted={view3d&&mapMode==='outdoor'} demo={stage==='outdoor'} key={`${venue.id}-${mapMode}`} venue={venue} route={route} mode={mapMode} currentNode={currentNode} floor={floor} pickup={pickup} progress={progress} gps={live.position} heading={mapMode==='indoor'&&stage==='indoor'?indoorHeading(route?.indoor.nodes||[],step):live.position?.heading??live.match?.heading} sensor={sensor} north={north} toggleNorth={()=>{if(north||!sensor&&!live.active&&!manual){enableSensor();setNorth(false)}else{setNorth(true);setSensor(false)}}} following={live.active||stage==='indoor'&&mapMode==='indoor'} onPick={p=>{if(picking==='drop-off')chooseDrop(p);else pickLocation(p)}} picking={mapMode==='outdoor'?picking:false}/>}
               {view3d&&mapMode==='indoor'&&<div className="map-bottom"><span>MBTA GTFS · 3D pathway schematic</span></div>}
             </div><div className="journey-phases"><button className={stage==='outdoor'||stage==='ready'?'current':''} onClick={()=>setMapMode('outdoor')}><span><CarFront size={16}/></span><div><strong>01 <b>{t.outdoor}</b></strong><small>Pickup to entrance</small></div></button><div className="phase-connector"/><button className={stage==='indoor'||stage==='arrived'?'current':''} onClick={()=>setMapMode('indoor')}><span><Footprints size={16}/></span><div><strong>02 <b>{t.indoor}</b></strong><small>Entrance to destination</small></div></button><span className="seamless-label"><BadgeCheck size={15}/> One connected journey</span></div>
           </div>
