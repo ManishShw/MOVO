@@ -120,6 +120,13 @@
 .maps .place-search{margin:8px 0}.maps .place-search input::placeholder{color:#314e40;opacity:1}.maps .place-search input:focus::placeholder{color:#728375}.maps .place-search .wheel-tag{margin:2px 0}.maps .pin-action,.maps .pickup-actions button{background:transparent;border:0;padding:6px 0;justify-content:start;color:#135940;font-size:.9rem;min-height:36px;margin:0}.maps .pickup-actions{margin:0 0 12px}.maps .place-search form{margin:4px 0}.maps .planner .field-group{margin:10px 0}.maps .form-divider{margin:14px 0}.maps .find-button{margin-top:12px}.maps .turn-distance{display:block;font-size:1.6rem;font-weight:700;color:#d6ff9a}.then-turn{font-size:.95rem;color:#304e40}.maps .planner-form .privacy-note{font-size:.8rem;white-space:normal}
 .browse-trip{display:grid;gap:10px}.browse-trip .quick-edit{font-size:1.1rem;font-weight:650;margin:0}.browse-trip>div{display:flex;gap:8px;flex-wrap:wrap}.browse-trip small{color:#315747;overflow-wrap:anywhere}
 .road-plane{position:absolute;inset:0}
+.node-anchor{position:absolute;z-index:6;pointer-events:none;width:0;height:0}
+.node-anchor:before{content:"";position:absolute;inset:-11px;border-radius:50%;border:3px solid #075b46;box-shadow:0 0 0 2px #fff}
+.node-label{--half:min(119px,45vw);position:absolute;bottom:20px;left:clamp(calc(10px - var(--node-x)),calc(-1 * var(--half)),calc(100vw - var(--node-x) - 2 * var(--half) - 10px));display:flex;align-items:center;justify-content:space-between;width:calc(2 * var(--half));background:#103f34;color:#fff;padding:10px 12px;border:2px solid white;border-radius:14px;box-shadow:0 5px 18px #102d4040;overflow-wrap:anywhere;font-size:1rem}
+.node-anchor.below .node-label{top:20px;bottom:auto}
+.node-label small{display:block;margin-top:3px;color:#d6ff9a;font-size:.87rem}
+.node-label button{display:none}
+.node-anchor.pinned .node-label button{display:flex;pointer-events:auto;color:white;font-size:24px;min-width:38px;height:40px;justify-content:center}
 .simple-search{position:relative}
 .simple-search>.icon-button{position:absolute;right:0;top:-10px}
 .simple-search .place-search input{width:100%;font-size:1rem}

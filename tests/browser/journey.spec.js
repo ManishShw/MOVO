@@ -13,6 +13,12 @@ test('planner, driver-to-indoor transition, checkpoint arrival, and 3D map',asyn
   await page.getByRole('button',{name:'Pause',exact:true}).click();
   await page.getByRole('button',{name:'3D view',exact:true}).click();
   await expect(page.locator('.three-host canvas')).toBeVisible();
+  const canvas=page.locator('.three-host canvas')
+  const box=await canvas.boundingBox()
+  await canvas.click({position:{x:box.width/2+170,y:box.height*.60}})
+  await expect(page.locator('.node-label')).toBeVisible()
+  await expect(page.locator('.node-label strong')).not.toBeEmpty()
+  await expect(page.getByRole('button',{name:'Recenter'})).toHaveCount(0)
   await page.screenshot({path:'test-results/indoor-3d.png',fullPage:true});
   await page.getByRole('button',{name:'Details',exact:true}).click();await page.getByRole('button',{name:'Checkpoints',exact:true}).click();
   await page.getByText('Show route checkpoint codes').click();

@@ -1,20 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import {indoorHeading} from '../lib/live'
+import {indoorLabels} from './indoorLabels'
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 export default function Venue3D({venue,route,currentNode,floor,following,step}) {
   const host=useRef(null), [error,setError]=useState('');
   const navigate=useRef(null)
+  const popup=useRef(null)
   const [explore,setExplore]=useState(false)
   useEffect(()=>setExplore(false),[step,following])
   useEffect(()=>{
-    let renderer,frame,controls,observer;
+    let renderer,frame,controls,observer,labels;
     const scene=new THREE.Scene();
     try {
       renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
       renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
       host.current.appendChild(renderer.domElement);
-      renderer.domElement.setAttribute('aria-label', 'Interactive 3D indoor pathway schematic. Drag to rotate, scroll to zoom.');
+      renderer.domElement.tabIndex=0
+      renderer.domElement.setAttribute('aria-label', '3D indoor map. Hover, tap or use left and right arrows to inspect nodes. Escape closes the label. Drag to rotate, scroll to zoom.');
       const camera=new THREE.PerspectiveCamera(40,1,0.1,3000);
       const nodes=new Map(venue.nodes.map(n=>[n.id,n]));
       const coords=n=>new THREE.Vector3((n.lon-venue.lon)*82000,n.level*24,(venue.lat-n.lat)*111000);
@@ -41,10 +44,6 @@ export default function Venue3D({venue,route,currentNode,floor,following,step}) 
         const key=[a.id,b.id].sort().join('|');if(seen.has(key)&&!routeIds.has(e.id))continue;seen.add(key);
         line(coords(a),coords(b),routeIds.has(e.id)?0x16895c:e.mode===5?0x6f8eca:0x9eafa8,routeIds.has(e.id)?1.7:e.mode===5?1:.4,routeIds.has(e.id)?1:.55);
       }
-      for(const n of venue.nodes.filter(n=>visible(n)&&(n.kind==='entrance'||n.kind==='platform'))) {
-
-        const marker=new THREE.Mesh(new THREE.SphereGeometry(2.3,12,8),new THREE.MeshStandardMaterial({color:n.kind==='entrance'?0x16895c:0x5d779d}));marker.position.copy(coords(n));scene.add(marker);
-      }
       const dot=new THREE.Group()
       scene.add(dot)
       const shape=new THREE.Shape()
@@ -59,7 +58,7 @@ export default function Venue3D({venue,route,currentNode,floor,following,step}) 
       const target=new THREE.Vector3(),eye=new THREE.Vector3(),focus=new THREE.Vector3()
       let tracking=false,initial=true
       const drag=()=>{if(tracking){tracking=false;setExplore(true)}}
-      controls.addEventListener('start',drag)
+      labels=indoorLabels({canvas:renderer.domElement,camera,scene,nodes:venue.nodes.filter(visible),coords,arrow:dot,popup:popup.current,explore:drag})
       navigate.current=(node,index,free)=>{
         dot.visible=!!node&&visible(node)
         tracking=following&&!free&&!!node
@@ -89,10 +88,16 @@ export default function Venue3D({venue,route,currentNode,floor,following,step}) 
         const height=renderer.domElement.clientHeight||1
         const span=2*camera.position.distanceTo(dot.position)*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))
         dot.scale.setScalar(62*span/(height*14.64))
-        renderer.render(scene,camera);frame=requestAnimationFrame(animate);};animate();
+        renderer.render(scene,camera);labels.update();frame=requestAnimationFrame(animate);};animate();
     }catch {setError('3D is unavailable on this device. Use the 2D map for the complete route.');}
-    return ()=>{navigate.current=null;cancelAnimationFrame(frame);observer?.disconnect();controls?.dispose();scene.traverse(o=>{o.geometry?.dispose();if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose();});renderer?.dispose();renderer?.domElement.remove();};
+    return ()=>{navigate.current=null;cancelAnimationFrame(frame);labels?.dispose();observer?.disconnect();controls?.dispose();scene.traverse(o=>{o.geometry?.dispose();if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose();});renderer?.dispose();renderer?.domElement.remove();};
   },[venue,route,following,floor]);
   useEffect(()=>navigate.current?.(currentNode,step,explore),[venue,route,currentNode,step,explore,following,floor])
-  return <div className="three-host" ref={host}>{error&&<div className="map-error">{error}</div>}{following&&explore?<button className="north-toggle" onClick={()=>setExplore(false)}>Recenter</button>:<div className="three-hint">{following?'Following · '+(currentNode?.levelName||'Indoor route'):'Drag to explore · Scroll to zoom · Levels separated for clarity'}</div>}</div>;
+  return <div className="three-host" ref={host}>
+    <div className="node-anchor" ref={popup} hidden>
+      <div className="node-label"><div aria-live="polite"><strong/><small/></div><button aria-label="Close node label">×</button></div>
+    </div>
+    {error&&<div className="map-error">{error}</div>}
+    {following&&explore?<button className="north-toggle" onClick={()=>setExplore(false)}>Recenter</button>:<div className="three-hint">{following?'Following · '+(currentNode?.levelName||'Indoor route'):'Hover or tap a node · Drag to rotate'}</div>}
+  </div>;
 }
