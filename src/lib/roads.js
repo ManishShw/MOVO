@@ -31,24 +31,30 @@ export function readRoadCosts(table,bays) {
   return costs;
 }
 export async function planRoadJourney(venue,target,profile,pickup,options={},request=requestRoad) {
+  let plan
+  if(venue.roadOnly){
+    plan={bay:venue.dropoffs[0],indoor:{nodes:[],edges:[],distance:0,seconds:0},alternatives:[],warnings:[]}
+  }else{
   if(!planJourney(venue,target,profile,pickup,options))return null;
   const bays=venue.dropoffs;
   if(bays.length>90)throw new Error('This venue exceeds the public router entrance limit. Configure a dedicated routing service or curate its drop-off bays.');
   const coordinates=[pickup,...bays].map(coordinate).join(';');
   const table=await request(`table/v1/driving/${coordinates}?sources=0&destinations=${bays.map((_,i)=>i+1).join(';')}&annotations=duration,distance&generate_hints=false`);
-  const plan=planJourney(venue,target,profile,pickup,{...options,roadCosts:readRoadCosts(table,bays)});
+  plan=planJourney(venue,target,profile,pickup,{...options,roadCosts:readRoadCosts(table,bays)});
   if(!plan)throw new Error('No drivable approach within 80 m of an eligible entrance was found. Try another station or pickup.');
-  const result=await request(`route/v1/driving/${coordinate(pickup)};${coordinate(plan.bay)}?overview=full&geometries=geojson&steps=true&generate_hints=false&radiuses=250;80`);
+  }
+  const radius=venue.roadOnly?500:80
+  const result=await request(`route/v1/driving/${coordinate(pickup)};${coordinate(plan.bay)}?overview=full&geometries=geojson&steps=true&generate_hints=false&radiuses=250;${radius}`);
   const road=result.routes?.[0],points=road?.geometry?.coordinates;
   if(!road || !Number.isFinite(road.distance) || !Number.isFinite(road.duration) || road.distance<0 || road.duration<0 || !points?.length || !points.every(validPoint)||!Array.isArray(road.legs))throw new Error('The road service returned incomplete route geometry. Please retry.');
   const end=result.waypoints?.[1],start=result.waypoints?.[0];
-  if(!end||!start||!validPoint(end.location)||!validPoint(start.location)||!Number.isFinite(end.distance)||end.distance>80||!Number.isFinite(start.distance)||start.distance>250)throw new Error('The road approach is too far from the selected pickup or entrance.');
-  return {...plan,roadDistance:road.distance,roadSeconds:road.duration+(plan.bay.roadDelaySeconds||0),road:{geometry:road.geometry,steps:road.legs.flatMap(l=>l.steps||[]),start,end,provider:'OSRM / OpenStreetMap'},warnings:[...plan.warnings,`Road endpoint is ${Math.round(end.distance)} m from the entrance. The curb-to-door connection and stopping permission are unverified.`,'Driving times use road data, not live traffic.']};
+  if(!end||!start||!validPoint(end.location)||!validPoint(start.location)||!Number.isFinite(end.distance)||end.distance>radius||!Number.isFinite(start.distance)||start.distance>250)throw new Error('The road approach is too far from the selected pickup or entrance.');
+  return {...plan,roadDistance:road.distance,roadSeconds:road.duration+(plan.bay.roadDelaySeconds||0),road:{geometry:road.geometry,steps:road.legs.flatMap(l=>l.steps||[]),start,end,provider:'OSRM / OpenStreetMap'},warnings:[...plan.warnings,`Road endpoint is ${Math.round(end.distance)} m from the selected destination. The curb-to-door connection and stopping permission are unverified.`,'Driving times use road data, not live traffic.']};
 }
 export function roadInstruction(step) {
   const {type,modifier,exit}=step.maneuver||{},road=step.name?` onto ${step.name}`:'';
   if(type==='depart')return `Head ${modifier||'along the road'}${road}.`;
-  if(type==='arrive')return 'Arrive at the road approach. Confirm a permitted drop-off and the path to the entrance.';
+  if(type==='arrive')return 'Arrive at the road approach. Confirm a permitted drop-off and the path to the destination.';
   if(type==='roundabout'||type==='rotary')return `At the roundabout, take exit ${exit||'shown'}${road}.`;
   return `${type==='turn'?'Turn':type==='merge'?'Merge':type==='fork'?'Keep':'Continue'}${modifier?' '+modifier:''}${road}.`;
 }

@@ -134,3 +134,8 @@ The schema enables Row Level Security. Browser clients can select only published
 - [Tailwind with Vite](https://tailwindcss.com/docs/installation/using-vite)
 
 The source is organized under `src/lib` (routing, data, translations), `src/components` (maps), `server` (API/database), `scripts` (import/seed), and `tests` (routing regression tests).
+## Search and navigation orientation
+
+In Edit trip, submit either address field to search Photon (OpenStreetMap), or choose its map button and tap a point. Search queries go to the configured Photon endpoint (`VITE_PHOTON_URL`, default https://photon.komoot.io/api/). The public service is for modest use. Search results and pins preserve the chosen destination. Within 160 m of a known venue or entrance you can opt into its indoor graph. Ordinary road trips skip the station matrix and allow a road endpoint up to 500 m from the destination. Confirm any remaining walking connection separately.
+
+The 2D map follows GPS course outdoors, falling back to the matched road segment. Indoors it follows the next nonzero segment as you confirm checkpoints. The compass switches between follow and north-up. The 3D model is manually controlled. Start uses your current device position instead of the planned pickup.

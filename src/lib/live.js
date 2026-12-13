@@ -1,13 +1,24 @@
 import {useEffect,useRef,useState} from 'react'
 import {haversine} from './routing.js'
 import {roadInstruction} from './roads.js'
+export function direction(a,b){
+ const dy=b.lat-a.lat,dx=(b.lon-a.lon)*Math.cos(a.lat*Math.PI/180)
+ return Math.hypot(dx,dy)<1e-7?null:(Math.atan2(dx,dy)*180/Math.PI+360)%360
+}
+export function indoorHeading(nodes,index){
+ for(let i=index;i<nodes.length-1;i++){
+  const heading=direction(nodes[i],nodes[i+1])
+  if(heading!==null)return heading
+ }
+ return null
+}
 export function matchRoad(road,point){
  const points=road.geometry.coordinates,k=Math.cos(point.lat*Math.PI/180)*111195
- let best=Infinity,along=0,total=0
+ let heading=null,best=Infinity,along=0,total=0
  for(let i=1;i<points.length;i++){
   const a=points[i-1],b=points[i],x=(a[0]-point.lon)*k,y=(a[1]-point.lat)*111195,dx=(b[0]-a[0])*k,dy=(b[1]-a[1])*111195,len=Math.hypot(dx,dy)
   const f=Math.max(0,Math.min(1,-(x*dx+y*dy)/(len*len||1))),distance=Math.hypot(x+dx*f,y+dy*f)
-  if(distance<best){best=distance;along=total+len*f}
+  if(distance<best){heading=(Math.atan2(dx,dy)*180/Math.PI+360)%360;best=distance;along=total+len*f}
   total+=len
  }
  const done=along/(total||1)*road.distance,remaining=Math.max(0,road.distance-done)
@@ -15,7 +26,7 @@ export function matchRoad(road,point){
  for(const step of road.steps){next=step;if(at>done+6)break;at+=step.distance}
  const [lon,lat]=road.end.location
  const near=haversine(point,{lat,lon})<35&&remaining<65
- return {offset:best,remaining,near,cue:near?'Near the road endpoint. Confirm the entrance when you reach it.':next?roadInstruction(next):'Follow the highlighted road',distance:Math.max(0,at-done)}
+ return {heading,offset:best,remaining,near,cue:near?'Near the road endpoint. Confirm the entrance when you reach it.':next?roadInstruction(next):'Follow the highlighted road',distance:Math.max(0,at-done)}
 }
 export function useLive(route,updateOrigin){
  const [active,set]=useState(false),[position,fix]=useState(null),[status,say]=useState(''),origin=useRef(updateOrigin)
@@ -28,7 +39,7 @@ export function useLive(route,updateOrigin){
    if(ended)return
    stop();timeout=setTimeout(()=>{fix(null);say('Waiting for a fresh GPS fix')},20000)
    if(c.accuracy>50){say('Weak GPS signal. Waiting for better accuracy.');fix(null);return}
-   const p={lat:c.latitude,lon:c.longitude,accuracy:c.accuracy}
+   const p={lat:c.latitude,lon:c.longitude,accuracy:c.accuracy,heading:Number.isFinite(c.heading)&&c.heading>=0&&c.speed!==0?c.heading:null}
    if(first){first=false;origin.current(p)}
    fix(p);say('')
   },err=>{if(!ended){fix(null);say(err.code===1?'Location permission denied. Stop and allow location access to navigate.':'GPS unavailable. Waiting for location…')}},{enableHighAccuracy:true,timeout:15000,maximumAge:0})

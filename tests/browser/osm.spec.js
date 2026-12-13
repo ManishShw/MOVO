@@ -4,7 +4,7 @@ test('OSM attribution, map pickup, and GPS pickup work',async({page,context})=>{
   await mockRoads(page);await context.grantPermissions(['geolocation']);await context.setGeolocation({latitude:42.355,longitude:-71.062});
   await page.goto('/#map');await expect(page.locator('.dropoff-recommendation')).toBeVisible();
   await expect(page.getByRole('link',{name:'OpenStreetMap contributors'})).toBeVisible();
-  await page.getByText('Edit trip').click();await page.getByRole('button',{name:'Choose on map'}).click();await page.locator('.osm-map').click({position:{x:320,y:240}});
+  await page.getByText('Edit trip').click();await page.getByRole('button',{name:'Choose pickup on map'}).click();await page.locator('.osm-map').click({position:{x:320,y:240}});
   await expect(page.locator('#pickup')).toHaveValue('custom');
   expect(Number(await page.locator('.coordinate-inputs input').first().inputValue())).toBeGreaterThan(40);
   await page.getByText('Edit trip').click();await page.getByRole('button',{name:'Use my location'}).click();await expect(page.getByLabel('Latitude',{exact:true})).toHaveValue('42.355000');await page.getByLabel('Close planner').click();
