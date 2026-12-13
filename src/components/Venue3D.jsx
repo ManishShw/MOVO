@@ -45,8 +45,17 @@ export default function Venue3D({venue,route,currentNode,floor,following,step}) 
 
         const marker=new THREE.Mesh(new THREE.SphereGeometry(2.3,12,8),new THREE.MeshStandardMaterial({color:n.kind==='entrance'?0x16895c:0x5d779d}));marker.position.copy(coords(n));scene.add(marker);
       }
-      const dot=new THREE.Mesh(new THREE.SphereGeometry(3.5,20,12),new THREE.MeshBasicMaterial({color:0x166cf3,depthTest:false}))
-      dot.renderOrder=10;scene.add(dot)
+      const dot=new THREE.Group()
+      scene.add(dot)
+      const shape=new THREE.Shape()
+      shape.moveTo(0,8);shape.lineTo(6,-6);shape.lineTo(0,-3);shape.lineTo(-6,-6);shape.closePath()
+      for(const [scale,color,order] of [[1.22,0xffffff,10],[1,0x1465ed,11]]){
+        const arrow=new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth:1.2,bevelEnabled:false}),
+          new THREE.MeshBasicMaterial({color,depthTest:false,depthWrite:false,transparent:true}))
+        arrow.rotation.x=-Math.PI/2
+        arrow.scale.setScalar(scale);arrow.renderOrder=order
+        dot.add(arrow)
+      }
       const target=new THREE.Vector3(),eye=new THREE.Vector3(),focus=new THREE.Vector3()
       let tracking=false,initial=true
       const drag=()=>{if(tracking){tracking=false;setExplore(true)}}
@@ -57,8 +66,9 @@ export default function Venue3D({venue,route,currentNode,floor,following,step}) 
         if(!node)return
         target.copy(coords(node))
         renderer.domElement.dataset.checkpoint=node.id
-        if(!tracking){dot.position.copy(target);return}
         const angle=(indoorHeading(route.indoor.nodes,index)??0)*Math.PI/180
+        dot.rotation.y=-angle
+        if(!tracking){dot.position.copy(target);return}
         const dx=Math.sin(angle),dz=-Math.cos(angle)
         focus.copy(target).add(new THREE.Vector3(dx*12,0,dz*12))
         eye.copy(target).add(new THREE.Vector3(-dx*65,65,-dz*65))
@@ -74,7 +84,12 @@ export default function Venue3D({venue,route,currentNode,floor,following,step}) 
           const amount=matchMedia('(prefers-reduced-motion: reduce)').matches?1:.105
           dot.position.lerp(target,amount);camera.position.lerp(eye,amount);controls.target.lerp(focus,amount)
         }
-        controls.update();renderer.render(scene,camera);frame=requestAnimationFrame(animate);};animate();
+        controls.update()
+        // Keep the arrow legible without obscuring adjacent corridors when zooming.
+        const height=renderer.domElement.clientHeight||1
+        const span=2*camera.position.distanceTo(dot.position)*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))
+        dot.scale.setScalar(62*span/(height*14.64))
+        renderer.render(scene,camera);frame=requestAnimationFrame(animate);};animate();
     }catch {setError('3D is unavailable on this device. Use the 2D map for the complete route.');}
     return ()=>{navigate.current=null;cancelAnimationFrame(frame);observer?.disconnect();controls?.dispose();scene.traverse(o=>{o.geometry?.dispose();if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose();});renderer?.dispose();renderer?.domElement.remove();};
   },[venue,route,following,floor]);

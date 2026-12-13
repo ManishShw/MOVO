@@ -6,12 +6,12 @@ import 'leaflet/dist/leaflet.css';
 import {direction as bearingBetween} from '../lib/live'
 import {pointAlongRoute} from '../lib/roads';
 export default function JourneyMap({tilted,demo,venue,route,mode,currentNode,floor,progress=0,pickup,gps,heading,sensor,north,toggleNorth,following,onPick,picking=false}) {
-  const sim=demo&&tilted&&route?.road?route.road.geometry.coordinates:null
+  const sim=demo&&route?.road?route.road.geometry.coordinates:null
   const at=f=>{const [lon,lat]=pointAlongRoute(sim,Math.min(1,f));return {lon,lat}}
   if(sim){
     gps=at(progress)
     heading=bearingBetween(gps,at(progress+.002))
-    following=true
+    following=tilted
   }
   const compass=useCompass(sensor&&!north,heading)
   const rotating=!north&&(sensor||following)
@@ -59,18 +59,28 @@ export default function JourneyMap({tilted,demo,venue,route,mode,currentNode,flo
   },[venue,route,mode,floor,pickup]);
   useEffect(()=>{
     const m=map.current;if(!m)return;moving.current?.remove();
-    const p=mode==='outdoor'&&!sim&&progress>0?pointAlongRoute(route?.road?.geometry.coordinates,progress):mode==='indoor'&&currentNode&&(floor==='all'||String(currentNode.level)===String(floor))?[currentNode.lon,currentNode.lat]:null;
+    const p=mode==='outdoor'&&!sim&&progress>0?pointAlongRoute(route?.road?.geometry.coordinates,progress):mode==='indoor'&&!following&&currentNode&&(floor==='all'||String(currentNode.level)===String(floor))?[currentNode.lon,currentNode.lat]:null;
     if(p)moving.current=L.circleMarker([p[1],p[0]],{radius:9,color:'#fff',weight:3,fillColor:'#e59820',fillOpacity:1}).addTo(m);
-  },[route,mode,progress,currentNode,floor,tilted]);
+  },[route,mode,progress,currentNode,floor,tilted,following,sim]);
+  const position=mode==='indoor'?currentNode:gps
+  const lat=position?.lat,lon=position?.lon
+  const navigating=following||!!sim
+  const arrowHeading=(mode==='indoor'||sim?heading:compass??heading)??0
   useEffect(()=>{
-    if(!following||(!gps&&mode==='outdoor')||(!currentNode&&mode==='indoor'))return
-    const pos=mode==='indoor'?currentNode:gps
-    const m=map.current,p=[pos.lat,pos.lon]
-    const dot=L.circleMarker(p,{radius:10,color:'white',weight:3,fillColor:sim?'#e59820':'#166cf3',fillOpacity:1}).addTo(m)
+    if(!navigating||lat==null||lon==null)return
+    const icon=L.divIcon({
+      className:'navigation-arrow',iconSize:[42,42],iconAnchor:[21,21],
+      html:'<svg role="img" aria-label="Current location" viewBox="0 0 42 42"><path d="M21 3 L37 37 L21 30 L5 37 Z" fill="#1465ed" stroke="white" stroke-width="3" stroke-linejoin="round"/><path d="M21 8 L33 33 L21 28 Z" fill="#083fbb"/></svg>'
+    })
+    const marker=L.marker([lat,lon],{icon,interactive:false,keyboard:false,rotateWithView:true,rotation:arrowHeading*Math.PI/180,zIndexOffset:1000}).addTo(map.current)
+    return()=>marker.remove()
+  },[navigating,lat,lon,arrowHeading])
+  useEffect(()=>{
+    if(!following||lat==null||lon==null)return
+    const m=map.current,p=[lat,lon]
     m.setView(p,mode==="indoor"?19:tilted?16:17,{animate:false})
     m.panBy([innerWidth>800?-180:0,innerWidth>800?0:85],{animate:false})
-    return()=>dot.remove()
-  },[gps,mode,route,currentNode,following,floor,tilted])
+  },[lat,lon,mode,route,following,floor,tilted])
   const [bearing,setBearing]=useState(0)
   useEffect(()=>{
     const m=map.current

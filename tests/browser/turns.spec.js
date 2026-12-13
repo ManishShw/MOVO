@@ -22,6 +22,7 @@ test('GPS and speech advance through consecutive road turns',async({page})=>{
  }
  await check(42,-71,'Turn right onto Second')
  await expect(page.locator('.road-3d .road-plane')).toBeVisible()
+ await expect(page.locator('.navigation-arrow svg')).toBeVisible()
  await check(42.0005,-71,'Get ready. In ')
  await expect(page.locator('.prepare-turn')).toBeVisible()
  await check(42.0029,-71,'Now, Turn right onto Second')
@@ -35,4 +36,5 @@ test('GPS and speech advance through consecutive road turns',async({page})=>{
  await expect(canvas).not.toHaveAttribute('data-checkpoint',first)
  await page.getByText('2D map',{exact:true}).click()
  await expect(page.locator('.osm-map')).toBeVisible()
+ await expect(page.locator('.navigation-arrow svg')).toBeVisible()
 })
