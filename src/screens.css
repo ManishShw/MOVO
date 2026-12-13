@@ -116,6 +116,7 @@
 .maps .place-search{margin:8px 0}.maps .place-search input::placeholder{color:#314e40;opacity:1}.maps .place-search input:focus::placeholder{color:#728375}.maps .place-search .wheel-tag{margin:2px 0}.maps .pin-action,.maps .pickup-actions button{background:transparent;border:0;padding:6px 0;justify-content:start;color:#135940;font-size:.9rem;min-height:36px;margin:0}.maps .pickup-actions{margin:0 0 12px}.maps .place-search form{margin:4px 0}.maps .planner .field-group{margin:10px 0}.maps .form-divider{margin:14px 0}.maps .find-button{margin-top:12px}.maps .turn-distance{display:block;font-size:1.6rem;font-weight:700;color:#d6ff9a}.then-turn{font-size:.95rem;color:#304e40}.maps .planner-form .privacy-note{font-size:.8rem;white-space:normal}
 .browse-trip{display:grid;gap:10px}.browse-trip .quick-edit{font-size:1.1rem;font-weight:650;margin:0}.browse-trip>div{display:flex;gap:8px;flex-wrap:wrap}.browse-trip small{color:#315747;overflow-wrap:anywhere}
 .road-plane{position:absolute;inset:0}
+.choices .place-distance{margin-left:auto;white-space:nowrap;font-weight:650;color:#115a42;padding-left:6px}
 .navigation-arrow svg{display:block;width:100%;height:100%;filter:drop-shadow(0 2px 3px #05245399)}
 .road-3d .navigation-arrow svg{transform:scale(.74)}
 .road-3d .road-plane{transform:perspective(175vmax) rotateX(41deg) scale(1.72);transform-origin:50% 50%}

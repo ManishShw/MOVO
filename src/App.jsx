@@ -44,6 +44,8 @@ export default function App(){
   const {route,roadLoading,roadError,retryRoad}=useRoadJourney(venue,target,profile,pickup,{bayId,blocked,strict,designatedOnly,maxDistance:profile==='senior'?maxWalk:Infinity},!!pickup&&!browsing);
   const [picking,setPicking]=useState(false),[locating,setLocating]=useState(false);
   const gpsRequest=useRef(0)
+  const [deviceLocation,setDeviceLocation]=useState(null)
+  const searchOrigin=deviceLocation||(!pickup?.example?pickup:null)
   const pickLocation=(point,initial=false)=>{gpsRequest.current++;setLocating(false);setPickupPlace(point);namePickup(point.name||"");if(!initial)setPicking(false);};
   const [panel,show]=useState('compact'),[manual,manualMode]=useState(false)
   function selectBay(id){
@@ -61,6 +63,7 @@ export default function App(){
   }
   function pin(kind){if(kind==='pickup'){gpsRequest.current++;setLocating(false)}reset();setPicking(kind);show('compact');setMapMode('outdoor');setView3d(false)}
   const live=useLive(route,pickLocation)
+  useEffect(()=>{if(live.position)setDeviceLocation(live.position)},[live.position])
   useEffect(()=>{
     const root=document.querySelector('.maps')
     const el=root.querySelector(panel==='plan'&&!live.active?'.planner':'.sheet')
@@ -87,14 +90,17 @@ export default function App(){
     const report=initial?setGpsNote:setMessage
     if(!navigator.geolocation){report('Your browser does not support location. Choose your pickup on the map.');return;}
     setLocating(true);
-    navigator.geolocation.getCurrentPosition(position=>{if(id!==gpsRequest.current)return;setGpsNote("");pickLocation({lat:position.coords.latitude,lon:position.coords.longitude},initial);if(initial)return;setMessage(`Pickup set from GPS (accuracy approximately ${Math.round(position.coords.accuracy)} m). Indoor guidance appears where data is available.`);},error=>{if(id!==gpsRequest.current)return;setLocating(false);report(error.code===1?'Location permission was denied. Select a pickup on the map or enter coordinates.':'Could not get your location. Select a pickup on the map or enter coordinates.');},{enableHighAccuracy:true,timeout:12000,maximumAge:30000});
+    navigator.geolocation.getCurrentPosition(position=>{
+      const here={lat:position.coords.latitude,lon:position.coords.longitude}
+      if(id!==gpsRequest.current){if(initial)setDeviceLocation(old=>old||here);return}
+      setDeviceLocation(here);setGpsNote("");pickLocation(here,initial);if(initial)return;setMessage(`Pickup set from GPS (accuracy approximately ${Math.round(position.coords.accuracy)} m). Indoor guidance appears where data is available.`);},error=>{if(id!==gpsRequest.current)return;setLocating(false);report(error.code===1?'Location permission was denied. Select a pickup on the map or enter coordinates.':'Could not get your location. Select a pickup on the map or enter coordinates.');},{enableHighAccuracy:true,timeout:12000,maximumAge:30000});
   };
   useEffect(()=>{
     const timer=setTimeout(()=>locate(true),0)
     return()=>{clearTimeout(timer);gpsRequest.current++}
   },[])
   function demo(){
-    pickLocation({lat:42.3601,lon:-71.082,name:'Example pickup · Boston'})
+    pickLocation({lat:42.3601,lon:-71.082,name:'Example pickup · Boston',example:true})
     changeVenue('place-sstat');setTarget('70079');show('compact')
   }
   const currentNode=route?.indoor.nodes[Math.min(step,route.indoor.nodes.length-1)];
@@ -145,16 +151,16 @@ export default function App(){
       {loadError?<div className="empty-state" role="alert"><Database size={36}/><h2>Venue data could not be loaded</h2><p>{loadError}</p><button className="primary" onClick={reload}>Retry</button><button className="secondary" onClick={()=>fileInput.current.click()}>Import venue JSON</button></div>:!venue?<div className="loading-state"><span className="spinner"/> Loading your indoor navigation network…</div>:<div className="workspace">
         <aside hidden={panel!=='plan'||live.active} className="planner card" id="planner"><div className="card-heading"><span className="heading-icon"><Navigation size={19}/></span><h2>{t.journey}</h2><button aria-label="Close planner" onClick={()=>show('compact')}><X/></button></div>
           <div className="planner-form">
-          <PlaceSearch label="Pickup" venues={venues} selected={pickupName||(pickupPlace?[pickup.lat.toFixed(5),pickup.lon.toFixed(5)].join(', '):locating?'Finding your location…':'')} choose={pickLocation} map={()=>pin('pickup')}><WheelchairTag place={pickupPlace} language={language}/></PlaceSearch>
+          <PlaceSearch origin={searchOrigin} fromGPS={!!deviceLocation} label="Pickup" venues={venues} selected={pickupName||(pickupPlace?[pickup.lat.toFixed(5),pickup.lon.toFixed(5)].join(', '):locating?'Finding your location…':'')} choose={pickLocation} map={()=>pin('pickup')}><WheelchairTag place={pickupPlace} language={language}/></PlaceSearch>
           <div className="pickup-actions"><button className="secondary" disabled={locating} onClick={()=>locate()}><Navigation size={16}/>{locating?'Locating…':'Use my location'}</button></div>
-          <PlaceSearch label="Drop-off" venues={venues} selected={venue.name} choose={chooseDrop} map={()=>pin('drop-off')}><WheelchairTag place={drop||destination} scope={drop?null:'target'} language={language}/></PlaceSearch>
+          <PlaceSearch origin={searchOrigin} fromGPS={!!deviceLocation} label="Drop-off" venues={venues} selected={venue.name} choose={chooseDrop} map={()=>pin('drop-off')}><WheelchairTag place={drop||destination} scope={drop?null:'target'} language={language}/></PlaceSearch>
           {drop&&<p className="coverage">{suggestion?<button className="secondary" onClick={openIndoor}>Use {suggestion.name} indoor map</button>:'Road directions only. No indoor map found here.'}</p>}
           {hasIndoor&&<><div className="field-group destination-field"><label htmlFor="target">{t.target}</label><div className="select-wrap"><TrainFront size={18}/><select id="target" value={target} onChange={e=>{setBay(null);setTarget(e.target.value)}}>{venue.nodes.filter(n=>n.kind==='platform').map(n=><option key={n.id} value={n.id}>{n.name}</option>)}</select><ChevronDown size={16}/></div></div>
           <div className="form-divider"/><h3>{t.mobility}</h3><div className="mobility-grid">{Object.entries(mobilityIcons).map(([key,Icon])=><button key={key} className={`mobility-option ${profile===key?'selected':''}`} aria-pressed={profile===key} onClick={()=>setProfile(key)}><Icon size={23}/><span>{t[key]}</span>{profile===key&&<Check className="option-check" size={13}/>}</button>)}</div>
           {profile==='senior'&&<label className="range-label">Maximum indoor distance <b>{maxWalk} m</b><input type="range" min="50" max="1500" step="50" value={maxWalk} onChange={e=>setMaxWalk(Number(e.target.value))}/></label>}
           <label className="checkbox-row"><input type="checkbox" checked={escort} onChange={e=>setEscort(e.target.checked)}/><Users size={17}/><span>{t.escort}</span></label>{escort&&<p className="field-hint">Preference noted. This prototype does not book staff; arrange assistance with the venue.</p>}
           </>}
-          <button disabled={browsing||!pickup} className="primary find-button" onClick={()=>{reset();show('compact');}}><Route size={18}/>{roadOnly?"Show driving route":t.find}</button><p className="privacy-note">Search by place, address or latitude, longitude.</p></div>
+          <button disabled={browsing||!pickup} className="primary find-button" onClick={()=>{reset();show('compact');}}><Route size={18}/>{roadOnly?"Show driving route":t.find}</button><p className="privacy-note">{searchOrigin?'Nearby search shares an approximate area with the search provider.':'Search by place, address or latitude, longitude.'}</p></div>
           <div className="planner-footer"><Leaf size={19}/><div><strong>A smoother way to get there.</strong><p>The right entrance makes all the difference.</p></div></div>
         </aside>
         <section className="journey-panel" ref={routeSection} aria-label="Journey result">
