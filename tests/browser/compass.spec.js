@@ -13,7 +13,7 @@ test('GPS opens a local map without selecting a trip and compass follows rotatio
  const routes=[]
  page.on('request',r=>{if(r.url().includes('/driving/'))routes.push(r.url())})
  await page.goto('/#map')
- await expect(page.locator('.browse-trip')).toContainText('22.57000, 88.36000')
+ await expect(page.locator('.browse-trip')).toContainText('Current location')
  await expect(page.locator('.leaflet-tile-pane img[src*="/16/"]').first()).toBeAttached()
  await page.getByLabel('Follow phone heading').click()
  await page.evaluate(()=>window.dispatchEvent(new DeviceOrientationEvent('deviceorientation',{absolute:true,alpha:270})))
@@ -30,7 +30,7 @@ test('manual pickup wins over delayed GPS',async({page})=>{
  await page.locator('#search-Pickup').fill('22.57, 88.36')
  await page.getByLabel('Pickup',{exact:true}).press('Enter')
  await page.evaluate(()=>window.fix())
- await expect(page.locator('#search-Pickup')).toHaveAttribute('placeholder',/22[.]57/)
+ await expect(page.locator('#search-Pickup')).toHaveAttribute('placeholder','Pinned pickup')
 })
 test('location denial leaves a blank planner and usable map',async({page})=>{
  await mockRoads(page)

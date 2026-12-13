@@ -5,8 +5,8 @@ test('OSM attribution, map pickup, and GPS pickup work',async({page,context})=>{
   await page.goto('/#map');await page.getByRole('button',{name:'Try demo'}).click();await expect(page.locator('.dropoff-recommendation')).toBeVisible();
   await expect(page.getByRole('link',{name:'OpenStreetMap contributors'})).toBeVisible();
   await page.getByText('Edit trip').click();await page.getByRole('button',{name:'Choose pickup on map'}).click();await page.locator('.osm-map').click({position:{x:320,y:240}});
-  await expect(page.locator('#search-Pickup')).toHaveAttribute('placeholder',/42[.]/);
-  await page.getByText('Edit trip').click();await page.getByRole('button',{name:'Use my location'}).click();await expect(page.locator('#search-Pickup')).toHaveAttribute('placeholder','42.35500, -71.06200');await page.getByLabel('Close planner').click();
+  await expect(page.locator('#search-Pickup')).toHaveAttribute('placeholder','Pinned pickup');
+  await page.getByText('Edit trip').click();await page.getByRole('button',{name:'Use my location'}).click();await expect(page.locator('#search-Pickup')).toHaveAttribute('placeholder','Current location');await page.getByLabel('Close planner').click();
   await expect(page.locator('.dropoff-recommendation')).toBeVisible();
   await page.getByText('Details',{exact:true}).click();await page.getByText('Driving directions ·',{exact:false}).click();await expect(page.locator('.driving-directions')).toContainText('Test Street');
 });

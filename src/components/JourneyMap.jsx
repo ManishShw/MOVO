@@ -5,7 +5,7 @@ import 'leaflet-rotate';
 import 'leaflet/dist/leaflet.css';
 import {direction as bearingBetween} from '../lib/live'
 import {pointAlongRoute} from '../lib/roads';
-export default function JourneyMap({tilted,demo,venue,route,mode,currentNode,floor,progress=0,pickup,gps,heading,sensor,north,toggleNorth,following,onPick,picking=false}) {
+export default function JourneyMap({dropName,tilted,demo,venue,route,mode,currentNode,floor,progress=0,pickup,gps,heading,sensor,north,toggleNorth,following,onPick,picking=false}) {
   const sim=demo&&route?.road?route.road.geometry.coordinates:null
   const at=f=>{const [lon,lat]=pointAlongRoute(sim,Math.min(1,f));return {lon,lat}}
   if(sim){
@@ -37,7 +37,7 @@ export default function JourneyMap({tilted,demo,venue,route,mode,currentNode,flo
     const dot=(n,color,label,radius=7)=>L.circleMarker(coord(n),{radius,color:'#fff',weight:3,fillColor:color,fillOpacity:1}).bindTooltip(tip(label)).addTo(group);
     if(mode==='outdoor') {
       if(pickup)dot(pickup,'#245da1','Pickup');
-      for(const bay of venue.dropoffs)dot(bay,route?.bay.id===bay.id?'#176b4d':'#8a977e',bay.name,route?.bay.id===bay.id?9:4);
+      for(const bay of venue.dropoffs)dot(bay,route?.bay.id===bay.id?'#176b4d':'#8a977e',bay.name||dropName,route?.bay.id===bay.id?9:4);
       if(route?.road){
         const points=route.road.geometry.coordinates.map(([lon,lat])=>[lat,lon]);
         L.polyline(points,{color:'#fff',weight:9}).addTo(group);L.polyline(points,{color:'#176b4d',weight:5}).addTo(group);
@@ -56,7 +56,7 @@ export default function JourneyMap({tilted,demo,venue,route,mode,currentNode,flo
     }
     const bounds=group.getBounds();if(bounds.isValid())m.fitBounds(bounds,{animate:false,paddingTopLeft:[innerWidth>800?425:32,130],paddingBottomRight:[45,innerWidth>800?70:Math.min(310,innerHeight*.43)],maxZoom:mode==='indoor'?19:16});
     return()=>group.remove();
-  },[venue,route,mode,floor,pickup]);
+  },[venue,route,mode,floor,pickup,dropName]);
   useEffect(()=>{
     const m=map.current;if(!m)return;moving.current?.remove();
     const p=mode==='outdoor'&&!sim&&progress>0?pointAlongRoute(route?.road?.geometry.coordinates,progress):mode==='indoor'&&!following&&currentNode&&(floor==='all'||String(currentNode.level)===String(floor))?[currentNode.lon,currentNode.lat]:null;

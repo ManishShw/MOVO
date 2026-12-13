@@ -1,4 +1,5 @@
 export async function mockRoads(page){
+  await page.route('https://photon.komoot.io/reverse**',r=>r.fulfill({json:{features:[]}}));
   await page.route('https://tile.openstreetmap.org/**',r=>r.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')}));
   await page.route('https://routing.openstreetmap.de/**',async r=>{
     const url=new URL(r.request().url()),points=url.pathname.split('/driving/')[1].split(';').map(p=>p.split(',').map(Number));
