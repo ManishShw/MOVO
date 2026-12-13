@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {indoorHeading} from '../lib/live'
 import {indoorLabels} from './indoorLabels'
+import {listenForTwist} from '../lib/twist'
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 export default function Venue3D({venue,route,currentNode,floor,following,step}) {
@@ -10,7 +11,7 @@ export default function Venue3D({venue,route,currentNode,floor,following,step}) 
   const [explore,setExplore]=useState(false)
   useEffect(()=>setExplore(false),[step,following])
   useEffect(()=>{
-    let renderer,frame,controls,observer,labels;
+    let renderer,frame,controls,observer,labels,stopTwist;
     const scene=new THREE.Scene();
     try {
       renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
@@ -58,6 +59,12 @@ export default function Venue3D({venue,route,currentNode,floor,following,step}) 
       const target=new THREE.Vector3(),eye=new THREE.Vector3(),focus=new THREE.Vector3()
       let tracking=false,initial=true
       const drag=()=>{if(tracking){tracking=false;setExplore(true)}}
+      const vertical=new THREE.Vector3(0,1,0)
+      stopTwist=listenForTwist(renderer.domElement,delta=>{
+        drag()
+        camera.position.sub(controls.target).applyAxisAngle(vertical,delta).add(controls.target)
+        controls.update()
+      })
       labels=indoorLabels({canvas:renderer.domElement,camera,scene,nodes:venue.nodes.filter(visible),coords,arrow:dot,popup:popup.current,explore:drag})
       navigate.current=(node,index,free)=>{
         dot.visible=!!node&&visible(node)
@@ -90,7 +97,7 @@ export default function Venue3D({venue,route,currentNode,floor,following,step}) 
         dot.scale.setScalar(62*span/(height*14.64))
         renderer.render(scene,camera);labels.update();frame=requestAnimationFrame(animate);};animate();
     }catch {setError('3D is unavailable on this device. Use the 2D map for the complete route.');}
-    return ()=>{navigate.current=null;cancelAnimationFrame(frame);labels?.dispose();observer?.disconnect();controls?.dispose();scene.traverse(o=>{o.geometry?.dispose();if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose();});renderer?.dispose();renderer?.domElement.remove();};
+    return ()=>{navigate.current=null;cancelAnimationFrame(frame);stopTwist?.();labels?.dispose();observer?.disconnect();controls?.dispose();scene.traverse(o=>{o.geometry?.dispose();if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose();});renderer?.dispose();renderer?.domElement.remove();};
   },[venue,route,following,floor]);
   useEffect(()=>navigate.current?.(currentNode,step,explore),[venue,route,currentNode,step,explore,following,floor])
   return <div className="three-host" ref={host}>

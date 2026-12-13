@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState,useMemo} from 'react';
 import {routeSampler} from '../lib/demo'
 import {useCompass} from '../lib/useCompass'
+import {listenForTwist} from '../lib/twist'
 import L from 'leaflet';
 import 'leaflet-rotate';
 import 'leaflet/dist/leaflet.css';
@@ -8,6 +9,18 @@ import {direction as bearingBetween} from '../lib/live'
 import {pointAlongRoute} from '../lib/roads';
 export default function JourneyMap({motion,step,chooseRoad,dropName,tilted,demo,venue,route,mode,currentNode,floor,progress=0,pickup,gps,heading,sensor,north,toggleNorth,following,onPick,picking=false}) {
   const initialized=useRef(false),fitted=useRef(null)
+  const hand=useRef(false),twisting=useRef(false)
+  const [manualAngle,setManualAngle]=useState(false)
+  function restore(){
+    if(!hand.current){toggleNorth();return}
+    hand.current=false
+    setManualAngle(false)
+    if(motion&&following){
+      map.current.setBearing(north?0:-(heading??0))
+      setBearing(map.current.getBearing())
+      motion.draw?.(motion.fraction)
+    }
+  }
   const sim=motion&&mode==='outdoor'?route.road.geometry.coordinates:null
   const sample=useMemo(()=>sim?routeSampler(sim):null,[sim])
   if(sim)following=tilted
@@ -22,12 +35,18 @@ export default function JourneyMap({motion,step,chooseRoad,dropName,tilted,demo,
     plane.className='road-plane'
     const pane=m.getPane('mapPane')
     pane.before(plane);plane.appendChild(pane)
+    const stopTwist=listenForTwist(host.current,delta=>{
+      hand.current=twisting.current=true
+      setManualAngle(true)
+      m.setBearing(m.getBearing()+delta*180/Math.PI)
+      setBearing(m.getBearing())
+    },()=>{twisting.current=false})
     L.control.zoom({position:'topright'}).addTo(m);
     const tiles=L.tileLayer(import.meta.env.VITE_OSM_TILE_URL||'https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>',referrerPolicy:'strict-origin-when-cross-origin'}).addTo(m);
     tiles.on('tileerror',()=>setTileError(true));
     m.on('click',e=>{if(clickHandler.current.picking)clickHandler.current.onPick?.({lat:e.latlng.lat,lon:e.latlng.lng});});
     const resize=new ResizeObserver(()=>{if(map.current===m)m.invalidateSize({animate:false})});resize.observe(host.current);
-    return()=>{resize.disconnect();m.remove();plane.remove();map.current=null;};
+    return()=>{stopTwist();resize.disconnect();m.remove();plane.remove();map.current=null;};
   },[venue.id]);
   useEffect(()=>{
     const m=map.current;if(!m)return;layer.current?.remove();const group=L.featureGroup().addTo(m);layer.current=group;
@@ -117,10 +136,10 @@ export default function JourneyMap({motion,step,chooseRoad,dropName,tilted,demo,
         m.setView(pos,sample?16:19,{animate:false})
         initialized.current=true
       }
-      if(following){
+      if(following&&!twisting.current){
         const desired=north?0:-(course??0)
         const delta=((desired-m.getBearing()+540)%360+360)%360-180
-        if(Math.abs(delta)>.1){
+        if(!hand.current&&Math.abs(delta)>.1){
           m.setBearing(m.getBearing()+delta*(reduced?1:.16))
           if(dial.current)dial.current.style.transform='rotate('+m.getBearing()+'deg)'
         }
@@ -136,7 +155,7 @@ export default function JourneyMap({motion,step,chooseRoad,dropName,tilted,demo,
   },[motion,following,heading,sample,route,currentNode,step,north])
   useEffect(()=>{
     if(!following){initialized.current=false;fitted.current=null;return}
-    if(motion)return
+    if(motion||twisting.current)return
     if(lat==null||lon==null)return
     const m=map.current,p=[lat,lon]
     if(initialized.current)m.panTo(p,{animate:false})
@@ -146,7 +165,7 @@ export default function JourneyMap({motion,step,chooseRoad,dropName,tilted,demo,
   const [bearing,setBearing]=useState(0)
   useEffect(()=>{
     const m=map.current
-    if(!m||motion&&following)return
+    if(!m||manualAngle||motion&&following)return
     const direction=compass??(following?heading:null)
     const target=rotating&&Number.isFinite(direction)?-direction:0
     const start=m.getBearing(),delta=((target-start+540)%360+360)%360-180
@@ -154,6 +173,7 @@ export default function JourneyMap({motion,step,chooseRoad,dropName,tilted,demo,
     let frame
     const t=performance.now()
     function animate(now){
+      if(hand.current)return
       const f=matchMedia('(prefers-reduced-motion: reduce)').matches?1:Math.min(1,Math.max(0,(now-t)/(compass==null?360:135)))
       const angle=start+delta*f*(2-f)
       m.setBearing(angle);setBearing(angle)
@@ -161,6 +181,6 @@ export default function JourneyMap({motion,step,chooseRoad,dropName,tilted,demo,
     }
     frame=requestAnimationFrame(animate)
     return()=>cancelAnimationFrame(frame)
-  },[heading,compass,rotating,following,mode,motion])
-  return <div className={`osm-wrapper ${tilted?'road-3d':''} ${picking?'picking-location':''}`}><div className="osm-map" ref={host} role="region" aria-label="OpenStreetMap street map"/>{<button className="north-toggle" aria-label={rotating?'Switch to north up':'Follow phone heading'} onClick={toggleNorth}><b ref={dial} style={{transform:'rotate('+bearing+'deg)'}}>N</b>{!rotating?'North up':compass!=null?'Compass':following?'Follow':'Waiting…'}</button>}{picking&&<div className="map-pick-hint">Click a road to set your {picking}. You can also enter coordinates.</div>}{tileError&&<div className="tile-error" role="status">Some map tiles could not load. Check your connection, then reload.</div>}<a className="fix-map" href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">Report a map issue</a></div>;
+  },[heading,compass,rotating,following,mode,motion,manualAngle])
+  return <div className={`osm-wrapper ${tilted?'road-3d':''} ${picking?'picking-location':''}`}><div className="osm-map" ref={host} role="region" aria-label="OpenStreetMap street map"/>{<button className="north-toggle" aria-label={manualAngle?(rotating?'Resume automatic rotation':'Reset to north up'):rotating?'Switch to north up':'Follow phone heading'} onClick={restore}><b ref={dial} style={{transform:'rotate('+bearing+'deg)'}}>N</b>{manualAngle?(rotating?'Follow':'Reset'):!rotating?'North up':compass!=null?'Compass':following?'Follow':'Waiting…'}</button>}{picking&&<div className="map-pick-hint">Click a road to set your {picking}. You can also enter coordinates.</div>}{tileError&&<div className="tile-error" role="status">Some map tiles could not load. Check your connection, then reload.</div>}<a className="fix-map" href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">Report a map issue</a></div>;
 }
