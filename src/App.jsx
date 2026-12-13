@@ -6,7 +6,7 @@ import { instruction, validateVenue } from './lib/routing';
 import { strings } from './lib/i18n';
 import {useLive} from './lib/live';
 import PlaceSearch,{nearby} from './components/PlaceSearch'
-import {indoorHeading,nextTurn} from './lib/live'
+import {indoorHeading,indoorPreview,nextTurn} from './lib/live'
 import Dropoffs from './components/Dropoffs'
 import JourneyMap from './components/JourneyMap';
 import {useRoadJourney} from './lib/useRoadJourney';
@@ -78,7 +78,7 @@ export default function App(){
   }
   const begin=()=>{
     gpsRequest.current++;setLocating(false);setMessage('')
-    reset();enableSensor();setNorth(false);setPicking(false);show('compact');setMapMode('outdoor');setView3d(false);live.start()
+    reset();enableSensor();setNorth(false);setPicking(false);show('compact');setMapMode('outdoor');live.start()
   }
   const enter=()=>{live.stop();manualMode(true);setStage('indoor');setStep(0);setMapMode('indoor');setFloor('all')}
   const [gpsNote,setGpsNote]=useState('')
@@ -104,14 +104,16 @@ export default function App(){
   const advance=()=>{
     if(!route)return;
     if(stage==='outdoor'){if(progress>=.999){if(roadOnly){setRunning(false);setStage('arrived');setProgress(1);return}setStage('indoor');setMapMode('indoor');setProgress(1);setStep(0);}else setProgress(p=>{
-      const next=demoTurn?.after?demoTurn.distance:route.roadDistance
-      return Math.min(1,p+Math.min(.1,(next+7)/Math.max(1,route.roadDistance)))
+      const left=demoTurn?.distance??0
+      // Stop at each warning even when a demo tick covers a long distance.
+      const advanceBy=!demoTurn?.after?route.roadDistance:left>300?left-280:left>100?left-90:left>22?left-18:left+7
+      return Math.min(1,p+Math.min(.1,advanceBy/Math.max(1,route.roadDistance)))
     });}
     else if(stage==='indoor'){if(step>=route.indoor.edges.length-1){setStep(route.indoor.nodes.length-1);setStage('arrived');setRunning(false);}else setStep(s=>s+1);}
   };
   useEffect(()=>{if(!running)return;const timer=setTimeout(advance,stage==='outdoor'?900:3000);return()=>clearTimeout(timer);},[running,stage,progress,step,route]);
   const demoTurn=stage==='outdoor'&&route?nextTurn(route.road,progress*route.roadDistance):null
-  const currentInstruction=stage==='arrived'?t.arrived:stage==='indoor'&&route?.indoor.edges[step]?instruction(route.indoor.edges[step],route.indoor.nodes[step+1],language):demoTurn?demoTurn.announcement:'';
+  const currentInstruction=stage==='arrived'?t.arrived:stage==='indoor'&&route?.indoor.edges[step]?[instruction(route.indoor.edges[step],route.indoor.nodes[step+1],language),indoorPreview(route.indoor.nodes,step,language)].filter(Boolean).join(' '):demoTurn?demoTurn.announcement:'';
   useEffect(()=>{if(modal==='directions'&&!live.issue)setModal('')},[live.issue,modal])
   const cue=route?.selectionUnavailable?'Your drop-off is unavailable. Choose another entrance before continuing.':(live.match?.near&&roadOnly?"Near drop-off. Confirm arrival.":"")||live.status||roadError||(live.off?'Off route. Recalculating…':live.match?.cue||'Calculating from your location…')
   const guidance=live.active&&live.match&&!live.off&&!live.match.near&&!route?.selectionUnavailable?live.match:null
@@ -128,7 +130,7 @@ export default function App(){
     speak(guidance?.announcement||(live.active?cue:currentInstruction))
   },[voice,speechKey,language])
   useEffect(()=>()=>window.speechSynthesis?.cancel(),[]);
-  const start=()=>{show("compact");if(!route)return;setStage('outdoor');setRunning(true);setProgress(0);setStep(0);setMapMode('outdoor');setView3d(false);setFloor('all');};
+  const start=()=>{show("compact");if(!route)return;setStage('outdoor');setRunning(true);setProgress(0);setStep(0);setMapMode('outdoor');setFloor('all');};
   const changeVenue=id=>{setOriginal(null);setBay(null);setDrop(null);setTab("route");setMapMode("outdoor");const v=venues.find(v=>v.id===id);setVenueId(id);setTarget(v.nodes.find(n=>n.kind==='platform')?.id||'');setBlocked([]);};
   const importFile=async e=>{const file=e.target.files?.[0];if(!file)return;try{if(file.size>10*1024*1024)throw new Error('Choose a JSON file under 10 MB.');const json=JSON.parse(await file.text()),incoming=(Array.isArray(json)?json:[json]).map(validateVenue);if(!incoming.length)throw new Error('The file has no venues.');if(new Set(incoming.map(v=>v.id)).size!==incoming.length)throw new Error('Duplicate venue IDs in the import.');setVenues(old=>[...old.filter(v=>!incoming.some(n=>n.id===v.id)),...incoming]);setOriginal(null);setBay(null);setDrop(null);setMapMode("outdoor");setVenueId(incoming[0].id);setTarget(incoming[0].nodes.find(n=>n.kind==='platform')?.id||'');setBlocked([]);setSource('Imported JSON');setNote('Session-only import. Export your data to keep changes.');setMessage(`Imported ${incoming.length} venue(s).`);setLoadError('');}catch(error){setMessage(error.message);}finally{e.target.value='';}};
   const exportVenue=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(venue,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=`${venue.id}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
@@ -156,9 +158,9 @@ export default function App(){
           <div className="planner-footer"><Leaf size={19}/><div><strong>A smoother way to get there.</strong><p>The right entrance makes all the difference.</p></div></div>
         </aside>
         <section className="journey-panel" ref={routeSection} aria-label="Journey result">
-          <div className="map-card card"><div className="map-toolbar"><div className="segmented"><button className={mapMode==='outdoor'?'active':''} onClick={()=>{setMapMode('outdoor');setView3d(false);}}><CarFront size={16}/>{t.outdoor}</button><button className={mapMode==='indoor'?'active':''} disabled={live.active||roadOnly} onClick={()=>{setPicking(false);setMapMode('indoor')}}><Building2 size={16}/>{t.indoor}</button></div><div className="map-tools">{mapMode==='indoor'&&<><select aria-label="Displayed floor" className="floor-select" value={floor} onChange={e=>setFloor(e.target.value)}><option value="all">All levels</option>{[...new Set(venue.nodes.map(n=>n.level))].sort((a,b)=>b-a).map(l=><option key={l} value={l}>{venue.nodes.find(n=>n.level===l)?.levelName} ({l})</option>)}</select><button className={`view-toggle ${view3d?'active':''}`} aria-pressed={view3d} onClick={()=>setView3d(v=>!v)}><Layers size={16}/>{view3d?'2D map':'3D view'}</button></>}<button className="icon-button" disabled={live.active||roadOnly} aria-label="Route and elevator settings" onClick={()=>setModal('settings')}><SlidersHorizontal size={18}/></button></div></div>
+          <div className="map-card card"><div className="map-toolbar"><div className="segmented"><button className={mapMode==='outdoor'?'active':''} onClick={()=>{setMapMode('outdoor')}}><CarFront size={16}/>{t.outdoor}</button><button className={mapMode==='indoor'?'active':''} disabled={live.active||roadOnly} onClick={()=>{setPicking(false);setMapMode('indoor')}}><Building2 size={16}/>{t.indoor}</button></div><div className="map-tools">{mapMode==='indoor'&&<><select aria-label="Displayed floor" className="floor-select" disabled={view3d&&stage==='indoor'} value={floor} onChange={e=>setFloor(e.target.value)}><option value="all">All levels</option>{[...new Set(venue.nodes.map(n=>n.level))].sort((a,b)=>b-a).map(l=><option key={l} value={l}>{venue.nodes.find(n=>n.level===l)?.levelName} ({l})</option>)}</select></>}{!picking&&!browsing&&<button className={`view-toggle ${view3d?'active':''}`} aria-pressed={view3d} onClick={()=>setView3d(v=>!v)}><Layers size={16}/>{view3d?'2D map':'3D view'}</button>}<button className="icon-button" disabled={live.active||roadOnly} aria-label="Route and elevator settings" onClick={()=>setModal('settings')}><SlidersHorizontal size={18}/></button></div></div>
             <div className="map-viewport">
-              {mapMode==='indoor'&&view3d?<Suspense fallback={<div className="loading-state">Loading 3D venue…</div>}><Venue3D venue={venue} route={route} currentNode={currentNode} floor={floor}/></Suspense>:<JourneyMap key={`${venue.id}-${mapMode}`} venue={venue} route={route} mode={mapMode} currentNode={currentNode} floor={floor} pickup={pickup} progress={progress} gps={live.position} heading={mapMode==='indoor'&&stage==='indoor'?indoorHeading(route?.indoor.nodes||[],step):live.position?.heading??live.match?.heading} sensor={sensor} north={north} toggleNorth={()=>{if(north||!sensor&&!live.active&&!manual){enableSensor();setNorth(false)}else{setNorth(true);setSensor(false)}}} following={live.active||stage==='indoor'&&mapMode==='indoor'} onPick={p=>{if(picking==='drop-off')chooseDrop(p);else pickLocation(p)}} picking={mapMode==='outdoor'?picking:false}/>}
+              {mapMode==='indoor'&&view3d?<Suspense fallback={<div className="loading-state">Loading 3D venue…</div>}><Venue3D following={stage==='indoor'} step={step} venue={venue} route={route} currentNode={currentNode} floor={floor}/></Suspense>:<JourneyMap tilted={view3d&&mapMode==='outdoor'} demo={stage==='outdoor'} key={`${venue.id}-${mapMode}`} venue={venue} route={route} mode={mapMode} currentNode={currentNode} floor={floor} pickup={pickup} progress={progress} gps={live.position} heading={mapMode==='indoor'&&stage==='indoor'?indoorHeading(route?.indoor.nodes||[],step):live.position?.heading??live.match?.heading} sensor={sensor} north={north} toggleNorth={()=>{if(north||!sensor&&!live.active&&!manual){enableSensor();setNorth(false)}else{setNorth(true);setSensor(false)}}} following={live.active||stage==='indoor'&&mapMode==='indoor'} onPick={p=>{if(picking==='drop-off')chooseDrop(p);else pickLocation(p)}} picking={mapMode==='outdoor'?picking:false}/>}
               {view3d&&mapMode==='indoor'&&<div className="map-bottom"><span>MBTA GTFS · 3D pathway schematic</span></div>}
             </div><div className="journey-phases"><button className={stage==='outdoor'||stage==='ready'?'current':''} onClick={()=>setMapMode('outdoor')}><span><CarFront size={16}/></span><div><strong>01 <b>{t.outdoor}</b></strong><small>Pickup to entrance</small></div></button><div className="phase-connector"/><button className={stage==='indoor'||stage==='arrived'?'current':''} onClick={()=>setMapMode('indoor')}><span><Footprints size={16}/></span><div><strong>02 <b>{t.indoor}</b></strong><small>Entrance to destination</small></div></button><span className="seamless-label"><BadgeCheck size={15}/> One connected journey</span></div>
           </div>
@@ -169,7 +171,7 @@ export default function App(){
             <div><button className="secondary" onClick={()=>pin(pickup?'drop-off':'pickup')}><MapPin size={16}/>Pin {pickup?'drop-off':'pickup'}</button>
             {venues.some(v=>v.id==='place-sstat')&&<button className="secondary" onClick={demo}>Try demo</button>}</div>
           </div>:live.active?<div className="turn">
-            <strong aria-live="polite">{guidance?.index>0&&<span className="turn-distance">{guidance.distance<=22?'Now':'In '+formatDistance(guidance.distance)}</span>}{cue}</strong>
+            <strong aria-live="polite">{guidance?.prepare&&<small className="prepare-turn">Get ready. </small>}{guidance?.index>0&&<span className="turn-distance">{guidance.phase==='now'?'Now':'In '+formatDistance(guidance.distance)} </span>}{cue}</strong>
             {guidance?.after&&<span className="then-turn">Then · {guidance.after}</span>}<WheelchairTag language={language} scope={roadOnly?'target':'entrance'} place={drop||route?.bay}/>
             {live.match&&!live.off&&<p>{live.match.near?route.bay.name:formatDistance(live.match.remaining)+' remaining'} · GPS ±{Math.round(live.position.accuracy)} m</p>}
             {route?.selectionUnavailable&&<button className="secondary" onClick={()=>{live.stop();setSensor(false);reset();setModal("bays")}}>Choose another entrance</button>}
@@ -215,7 +217,7 @@ export default function App(){
     </div></Modal>}
     {modal==='bays'&&<Modal title="Choose your drop-off" onClose={()=>setModal('')}><div className="modal-body bay-dialog">
       <label>Indoor destination<select aria-label="Indoor destination" value={target} onChange={e=>{setTarget(e.target.value);setBay(null)}}>{venue.nodes.filter(n=>n.kind==='platform').map(n=><option key={n.id} value={n.id}>{n.name}</option>)}</select></label>
-      <button className="secondary" onClick={()=>{setModal('');setFloor('all');setView3d(false);setMapMode('indoor')}}><Building2 size={17}/>View indoor map</button>
+      <button className="secondary" onClick={()=>{setModal('');setFloor('all');setMapMode('indoor')}}><Building2 size={17}/>View indoor map</button>
       {original&&<button className="secondary" onClick={()=>{chooseDrop(original);setModal('')}}>Keep original drop-off</button>}
       {roadLoading?<p role="status">Checking accessible entrances…</p>:route?<Dropoffs language={language} route={route} preferred={bayId} choose={selectBay}/>:<p role="status">{roadError||'No entrance meets your current route settings.'}</p>}
     </div></Modal>}

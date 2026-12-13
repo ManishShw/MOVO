@@ -5,6 +5,16 @@ export function direction(a,b){
  const dy=b.lat-a.lat,dx=(b.lon-a.lon)*Math.cos(a.lat*Math.PI/180)
  return Math.hypot(dx,dy)<1e-7?null:(Math.atan2(dx,dy)*180/Math.PI+360)%360
 }
+export function indoorPreview(nodes,index,language){
+ const [a,b,c]=nodes.slice(index,index+3)
+ if(!c||a.level!==b.level||b.level!==c.level)return ''
+ const from=direction(a,b),to=direction(b,c)
+ if(from==null||to==null)return ''
+ const delta=((to-from+540)%360)-180
+ if(Math.abs(delta)<35||Math.abs(delta)>155)return ''
+ const phrases={en:['Then turn left.','Then turn right.'],hi:['फिर बाएँ मुड़ें।','फिर दाएँ मुड़ें।'],bn:['তারপর বামে ঘুরুন।','তারপর ডানে ঘুরুন।']}
+ return (phrases[language]||phrases.en)[delta>0?1:0]
+}
 export function indoorHeading(nodes,index){
  for(let i=index;i<nodes.length-1;i++){
   const heading=direction(nodes[i],nodes[i+1])
@@ -13,7 +23,7 @@ export function indoorHeading(nodes,index){
  return null
 }
 // A step starts at its maneuver. Its distance leads to the next maneuver.
-export function nextTurn(road,done){
+export function nextTurn(road,done,speed=0){
  const steps=road.steps
  let index=0,at=0
  while(index+1<steps.length){
@@ -24,9 +34,12 @@ export function nextTurn(road,done){
  const next=steps[index]
  const distance=Math.max(0,at-done)
  const cue=next?roadInstruction(next):'Follow the highlighted road'
- const phase=distance<=22?'now':distance<=100?'soon':distance<=300?'approaching':'ahead'
- const prefix=distance<=22?'Now':distance>=1000?'In '+(distance/1000).toFixed(1)+' km':'In '+Math.round(distance)+' m'
- return {index,phase,cue,distance,announcement:steps.length>1?prefix+', '+cue:cue,
+ // Allow about 30 seconds to prepare and 10 seconds for a reminder at higher speeds.
+ const pace=Number.isFinite(speed)?Math.min(55,Math.max(0,speed)):0
+ const phase=distance<=Math.max(22,pace*2)?'now':distance<=Math.max(100,pace*10)?'soon':distance<=Math.max(300,pace*30)?'approaching':'ahead'
+ const prefix=phase==='now'?'Now':distance>=1000?'In '+(distance/1000).toFixed(1)+' km':'In '+Math.round(distance)+' m'
+ const prepare=phase==='approaching'&&['turn','fork','merge','roundabout','rotary','off ramp','on ramp','end of road'].includes(next?.maneuver?.type)
+ return {index,phase,prepare,cue,distance,announcement:steps.length>1?(prepare?'Get ready. ':'')+prefix+', '+cue:cue,
   after:steps[index+1]?roadInstruction(steps[index+1]):null}
 }
 export function matchRoad(road,point){
@@ -39,7 +52,7 @@ export function matchRoad(road,point){
   total+=len
  }
  const done=along/(total||1)*road.distance,remaining=Math.max(0,road.distance-done)
- const turn=nextTurn(road,done)
+ const turn=nextTurn(road,done,point.speed)
  const [lon,lat]=road.end.location
  const near=haversine(point,{lat,lon})<35&&remaining<65
  return {...turn,heading,offset:best,remaining,near,cue:near?'Near the road endpoint. Confirm the entrance when you reach it.':turn.cue}
@@ -70,7 +83,7 @@ export function useLive(route,updateOrigin){
    }
    clearTimeout(timeout)
    timeout=setTimeout(()=>fail('GPS signal lost. Waiting for an update.'),20000)
-   const p={lat:c.latitude,lon:c.longitude,accuracy:c.accuracy,heading:Number.isFinite(c.heading)&&c.heading>=0&&c.speed!==0?c.heading:null}
+   const p={lat:c.latitude,lon:c.longitude,accuracy:c.accuracy,speed:c.speed,heading:Number.isFinite(c.heading)&&c.heading>=0&&c.speed!==0?c.heading:null}
    if(first){first=false;origin.current(p)}
    fix(p);report(false);say('')
   }

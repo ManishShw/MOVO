@@ -3,20 +3,33 @@ import {useCompass} from '../lib/useCompass'
 import L from 'leaflet';
 import 'leaflet-rotate';
 import 'leaflet/dist/leaflet.css';
+import {direction as bearingBetween} from '../lib/live'
 import {pointAlongRoute} from '../lib/roads';
-export default function JourneyMap({venue,route,mode,currentNode,floor,progress=0,pickup,gps,heading,sensor,north,toggleNorth,following,onPick,picking=false}) {
+export default function JourneyMap({tilted,demo,venue,route,mode,currentNode,floor,progress=0,pickup,gps,heading,sensor,north,toggleNorth,following,onPick,picking=false}) {
+  const sim=demo&&tilted&&route?.road?route.road.geometry.coordinates:null
+  const at=f=>{const [lon,lat]=pointAlongRoute(sim,Math.min(1,f));return {lon,lat}}
+  if(sim){
+    gps=at(progress)
+    heading=bearingBetween(gps,at(progress+.002))
+    following=true
+  }
   const compass=useCompass(sensor&&!north,heading)
   const rotating=!north&&(sensor||following)
   const host=useRef(null),map=useRef(null),moving=useRef(null),layer=useRef(null),clickHandler=useRef({onPick,picking});
   clickHandler.current={onPick,picking};const [tileError,setTileError]=useState(false);
   useEffect(()=>{
     const m=L.map(host.current,{rotate:true,rotateControl:false,touchRotate:false,shiftKeyRotate:false,zoomAnimation:false,fadeAnimation:false,zoomControl:false,scrollWheelZoom:true}).setView(venue.dropoffs.length?[venue.lat,venue.lon]:pickup?[pickup.lat,pickup.lon]:[0,0],venue.dropoffs.length||pickup?15:2);map.current=m;
+    // Pitch the map plane while keeping controls and OSM attribution upright.
+    const plane=document.createElement('div')
+    plane.className='road-plane'
+    const pane=m.getPane('mapPane')
+    pane.before(plane);plane.appendChild(pane)
     L.control.zoom({position:'topright'}).addTo(m);
     const tiles=L.tileLayer(import.meta.env.VITE_OSM_TILE_URL||'https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>',referrerPolicy:'strict-origin-when-cross-origin'}).addTo(m);
     tiles.on('tileerror',()=>setTileError(true));
     m.on('click',e=>{if(clickHandler.current.picking)clickHandler.current.onPick?.({lat:e.latlng.lat,lon:e.latlng.lng});});
     const resize=new ResizeObserver(()=>{if(map.current===m)m.invalidateSize({animate:false})});resize.observe(host.current);
-    return()=>{resize.disconnect();m.remove();map.current=null;};
+    return()=>{resize.disconnect();m.remove();plane.remove();map.current=null;};
   },[venue.id]);
   useEffect(()=>{
     const m=map.current;if(!m)return;layer.current?.remove();const group=L.featureGroup().addTo(m);layer.current=group;
@@ -46,18 +59,18 @@ export default function JourneyMap({venue,route,mode,currentNode,floor,progress=
   },[venue,route,mode,floor,pickup]);
   useEffect(()=>{
     const m=map.current;if(!m)return;moving.current?.remove();
-    const p=mode==='outdoor'&&progress>0?pointAlongRoute(route?.road?.geometry.coordinates,progress):mode==='indoor'&&currentNode&&(floor==='all'||String(currentNode.level)===String(floor))?[currentNode.lon,currentNode.lat]:null;
+    const p=mode==='outdoor'&&!sim&&progress>0?pointAlongRoute(route?.road?.geometry.coordinates,progress):mode==='indoor'&&currentNode&&(floor==='all'||String(currentNode.level)===String(floor))?[currentNode.lon,currentNode.lat]:null;
     if(p)moving.current=L.circleMarker([p[1],p[0]],{radius:9,color:'#fff',weight:3,fillColor:'#e59820',fillOpacity:1}).addTo(m);
-  },[route,mode,progress,currentNode,floor]);
+  },[route,mode,progress,currentNode,floor,tilted]);
   useEffect(()=>{
     if(!following||(!gps&&mode==='outdoor')||(!currentNode&&mode==='indoor'))return
     const pos=mode==='indoor'?currentNode:gps
     const m=map.current,p=[pos.lat,pos.lon]
-    const dot=L.circleMarker(p,{radius:10,color:'white',weight:3,fillColor:'#166cf3',fillOpacity:1}).addTo(m)
-    m.setView(p,mode==="indoor"?19:17,{animate:false})
+    const dot=L.circleMarker(p,{radius:10,color:'white',weight:3,fillColor:sim?'#e59820':'#166cf3',fillOpacity:1}).addTo(m)
+    m.setView(p,mode==="indoor"?19:tilted?16:17,{animate:false})
     m.panBy([innerWidth>800?-180:0,innerWidth>800?0:85],{animate:false})
     return()=>dot.remove()
-  },[gps,mode,route,currentNode,following,floor])
+  },[gps,mode,route,currentNode,following,floor,tilted])
   const [bearing,setBearing]=useState(0)
   useEffect(()=>{
     const m=map.current
@@ -77,5 +90,5 @@ export default function JourneyMap({venue,route,mode,currentNode,floor,progress=
     frame=requestAnimationFrame(animate)
     return()=>cancelAnimationFrame(frame)
   },[heading,compass,rotating,following,mode])
-  return <div className={`osm-wrapper ${picking?'picking-location':''}`}><div className="osm-map" ref={host} role="region" aria-label="OpenStreetMap street map"/>{<button className="north-toggle" aria-label={rotating?'Switch to north up':'Follow phone heading'} onClick={toggleNorth}><b style={{transform:'rotate('+bearing+'deg)'}}>N</b>{!rotating?'North up':compass!=null?'Compass':following?'Follow':'Waiting…'}</button>}{picking&&<div className="map-pick-hint">Click a road to set your {picking}. You can also enter coordinates.</div>}{tileError&&<div className="tile-error" role="status">Some map tiles could not load. Check your connection, then reload.</div>}<a className="fix-map" href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">Report a map issue</a></div>;
+  return <div className={`osm-wrapper ${tilted?'road-3d':''} ${picking?'picking-location':''}`}><div className="osm-map" ref={host} role="region" aria-label="OpenStreetMap street map"/>{<button className="north-toggle" aria-label={rotating?'Switch to north up':'Follow phone heading'} onClick={toggleNorth}><b style={{transform:'rotate('+bearing+'deg)'}}>N</b>{!rotating?'North up':compass!=null?'Compass':following?'Follow':'Waiting…'}</button>}{picking&&<div className="map-pick-hint">Click a road to set your {picking}. You can also enter coordinates.</div>}{tileError&&<div className="tile-error" role="status">Some map tiles could not load. Check your connection, then reload.</div>}<a className="fix-map" href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">Report a map issue</a></div>;
 }

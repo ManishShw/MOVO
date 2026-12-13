@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import {indoorHeading} from '../lib/live'
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-export default function Venue3D({venue,route,currentNode,floor}) {
+export default function Venue3D({venue,route,currentNode,floor,following,step}) {
   const host=useRef(null), [error,setError]=useState('');
+  const navigate=useRef(null)
+  const [explore,setExplore]=useState(false)
+  useEffect(()=>setExplore(false),[step,following])
   useEffect(()=>{
     let renderer,frame,controls,observer;
     const scene=new THREE.Scene();
@@ -19,10 +23,10 @@ export default function Venue3D({venue,route,currentNode,floor}) {
       camera.position.set(center.x+radius*.85,center.y+radius*1.05,center.z+radius*1.1);
       controls=new OrbitControls(camera,renderer.domElement); controls.target.copy(center); controls.enableDamping=true; controls.minDistance=30; controls.maxDistance=radius*4;
       scene.add(new THREE.AmbientLight(0xffffff,2.3)); const light=new THREE.DirectionalLight(0xffffff,3);light.position.set(100,300,200);scene.add(light);
-      const visible=n=>floor==='all'||String(n.level)===String(floor);
+      const visible=n=>following||floor==='all'||String(n.level)===String(floor);
       const levels=[...new Set(venue.nodes.map(n=>n.level))];
       for(const level of levels) {
-        if(floor!=='all'&&String(level)!==String(floor)) continue;
+        if(!following&&floor!=='all'&&String(level)!==String(floor)) continue;
         const plane=new THREE.Mesh(new THREE.BoxGeometry(size.x+35,1,size.z+35),new THREE.MeshStandardMaterial({color:0xd1e6dc,transparent:true,opacity:0.18,depthWrite:false}));
         plane.position.set(center.x,level*24-2,center.z);scene.add(plane);
       }
@@ -37,15 +41,43 @@ export default function Venue3D({venue,route,currentNode,floor}) {
         const key=[a.id,b.id].sort().join('|');if(seen.has(key)&&!routeIds.has(e.id))continue;seen.add(key);
         line(coords(a),coords(b),routeIds.has(e.id)?0x16895c:e.mode===5?0x6f8eca:0x9eafa8,routeIds.has(e.id)?1.7:e.mode===5?1:.4,routeIds.has(e.id)?1:.55);
       }
-      for(const n of venue.nodes.filter(n=>visible(n)&&(n.kind==='entrance'||n.kind==='platform'||n.id===currentNode?.id))) {
-        const active=n.id===currentNode?.id;
-        const marker=new THREE.Mesh(new THREE.SphereGeometry(active?4:2.3,12,8),new THREE.MeshStandardMaterial({color:active?0xf6aa42:n.kind==='entrance'?0x16895c:0x5d779d}));marker.position.copy(coords(n));scene.add(marker);
+      for(const n of venue.nodes.filter(n=>visible(n)&&(n.kind==='entrance'||n.kind==='platform'))) {
+
+        const marker=new THREE.Mesh(new THREE.SphereGeometry(2.3,12,8),new THREE.MeshStandardMaterial({color:n.kind==='entrance'?0x16895c:0x5d779d}));marker.position.copy(coords(n));scene.add(marker);
       }
-      const resize=()=>{if(!host.current)return;const {width,height}=host.current.getBoundingClientRect();renderer.setSize(width,height);camera.aspect=width/Math.max(height,1);camera.updateProjectionMatrix();};
+      const dot=new THREE.Mesh(new THREE.SphereGeometry(3.5,20,12),new THREE.MeshBasicMaterial({color:0x166cf3,depthTest:false}))
+      dot.renderOrder=10;scene.add(dot)
+      const target=new THREE.Vector3(),eye=new THREE.Vector3(),focus=new THREE.Vector3()
+      let tracking=false,initial=true
+      const drag=()=>{if(tracking){tracking=false;setExplore(true)}}
+      controls.addEventListener('start',drag)
+      navigate.current=(node,index,free)=>{
+        dot.visible=!!node&&visible(node)
+        tracking=following&&!free&&!!node
+        if(!node)return
+        target.copy(coords(node))
+        renderer.domElement.dataset.checkpoint=node.id
+        if(!tracking){dot.position.copy(target);return}
+        const angle=(indoorHeading(route.indoor.nodes,index)??0)*Math.PI/180
+        const dx=Math.sin(angle),dz=-Math.cos(angle)
+        focus.copy(target).add(new THREE.Vector3(dx*12,0,dz*12))
+        eye.copy(target).add(new THREE.Vector3(-dx*65,65,-dz*65))
+        if(initial){
+          dot.position.copy(target);camera.position.copy(eye);controls.target.copy(focus)
+          initial=false
+        }
+      }
+      const resize=()=>{if(!host.current)return;const {width,height}=host.current.getBoundingClientRect();renderer.setSize(width,height);camera.aspect=width/Math.max(height,1);camera.updateProjectionMatrix();if(following)camera.setViewOffset(width,height,width>800?-170:0,width>800?0:height*.15,width,height);};
       observer=new ResizeObserver(resize);observer.observe(host.current);resize();
-      const animate=()=>{controls.update();renderer.render(scene,camera);frame=requestAnimationFrame(animate);};animate();
+      const animate=()=>{
+        if(tracking){
+          const amount=matchMedia('(prefers-reduced-motion: reduce)').matches?1:.105
+          dot.position.lerp(target,amount);camera.position.lerp(eye,amount);controls.target.lerp(focus,amount)
+        }
+        controls.update();renderer.render(scene,camera);frame=requestAnimationFrame(animate);};animate();
     }catch {setError('3D is unavailable on this device. Use the 2D map for the complete route.');}
-    return ()=>{cancelAnimationFrame(frame);observer?.disconnect();controls?.dispose();scene.traverse(o=>{o.geometry?.dispose();if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose();});renderer?.dispose();renderer?.domElement.remove();};
-  },[venue,route,currentNode?.id,floor]);
-  return <div className="three-host" ref={host}>{error&&<div className="map-error">{error}</div>}<div className="three-hint">Drag to explore · Scroll to zoom · Levels separated for clarity</div></div>;
+    return ()=>{navigate.current=null;cancelAnimationFrame(frame);observer?.disconnect();controls?.dispose();scene.traverse(o=>{o.geometry?.dispose();if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose();});renderer?.dispose();renderer?.domElement.remove();};
+  },[venue,route,following,floor]);
+  useEffect(()=>navigate.current?.(currentNode,step,explore),[venue,route,currentNode,step,explore,following,floor])
+  return <div className="three-host" ref={host}>{error&&<div className="map-error">{error}</div>}{following&&explore?<button className="north-toggle" onClick={()=>setExplore(false)}>Recenter</button>:<div className="three-hint">{following?'Following · '+(currentNode?.levelName||'Indoor route'):'Drag to explore · Scroll to zoom · Levels separated for clarity'}</div>}</div>;
 }
