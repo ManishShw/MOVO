@@ -27,10 +27,11 @@ test('manual pickup wins over delayed GPS',async({page})=>{
  await page.addInitScript(()=>navigator.geolocation.getCurrentPosition=cb=>{window.fix=()=>cb({coords:{latitude:42,longitude:-71}})})
  await page.goto('/#map')
  await page.getByText('Where to?').click()
+ await page.locator('.simple-search .quick-edit').click()
  await page.locator('#search-Pickup').fill('22.57, 88.36')
  await page.getByLabel('Pickup',{exact:true}).press('Enter')
  await page.evaluate(()=>window.fix())
- await expect(page.locator('#search-Pickup')).toHaveAttribute('placeholder','Pinned pickup')
+ await expect(page.locator('.simple-search .quick-edit')).toContainText('Pinned pickup')
 })
 test('location denial leaves a blank planner and usable map',async({page})=>{
  await mockRoads(page)

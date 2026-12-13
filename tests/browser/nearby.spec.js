@@ -10,6 +10,7 @@ test('GPS ranks both fields, refreshes late and keeps distant matches',async({pa
  })
  await page.goto('/#map')
  await page.getByText('Where to?').click()
+ await page.locator('.simple-search .quick-edit').click()
  await page.locator('#search-Pickup').fill('station ')
  const pickup=page.locator('#Pickup-results button')
  await expect(pickup.filter({hasText:'Far station'})).toBeAttached()

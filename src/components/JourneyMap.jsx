@@ -5,7 +5,8 @@ import 'leaflet-rotate';
 import 'leaflet/dist/leaflet.css';
 import {direction as bearingBetween} from '../lib/live'
 import {pointAlongRoute} from '../lib/roads';
-export default function JourneyMap({dropName,tilted,demo,venue,route,mode,currentNode,floor,progress=0,pickup,gps,heading,sensor,north,toggleNorth,following,onPick,picking=false}) {
+export default function JourneyMap({chooseRoad,dropName,tilted,demo,venue,route,mode,currentNode,floor,progress=0,pickup,gps,heading,sensor,north,toggleNorth,following,onPick,picking=false}) {
+  const initialized=useRef(false),fitted=useRef(null)
   const sim=demo&&route?.road?route.road.geometry.coordinates:null
   const at=f=>{const [lon,lat]=pointAlongRoute(sim,Math.min(1,f));return {lon,lat}}
   if(sim){
@@ -39,8 +40,25 @@ export default function JourneyMap({dropName,tilted,demo,venue,route,mode,curren
       if(pickup)dot(pickup,'#245da1','Pickup');
       for(const bay of venue.dropoffs)dot(bay,route?.bay.id===bay.id?'#176b4d':'#8a977e',bay.name||dropName,route?.bay.id===bay.id?9:4);
       if(route?.road){
-        const points=route.road.geometry.coordinates.map(([lon,lat])=>[lat,lon]);
-        L.polyline(points,{color:'#fff',weight:9}).addTo(group);L.polyline(points,{color:'#176b4d',weight:5}).addTo(group);
+        const comparing=chooseRoad&&route.roads.length>1&&!picking
+        const paths=comparing?route.roads.map((road,index)=>({road,index})).sort((a,b)=>Number(a.index===route.roadIndex)-Number(b.index===route.roadIndex)):[{road:route.road,index:route.roadIndex}]
+        for(const {road,index} of paths){
+          const active=road===route.road
+          const points=road.geometry.coordinates.map(([lon,lat])=>[lat,lon])
+          const color=active?'#086747':'#657bb5'
+          L.polyline(points,{color:'#fff',weight:10,interactive:false}).addTo(group)
+          L.polyline(points,{color,weight:6,interactive:false}).addTo(group)
+          if(comparing){
+            const label='Route '+(index+1)+' · '+Math.ceil(road.seconds/60)+' min'+(index===0?' · Recommended':'')
+            const line=L.polyline(points,{className:'road-choice road-'+index,weight:20,opacity:0,bubblingMouseEvents:false}).addTo(group)
+            line.bindTooltip(tip(label),{sticky:true})
+            line.on('click',()=>chooseRoad(index))
+            const [x,y]=pointAlongRoute(road.geometry.coordinates,.5+(index%2?.11:-.11))
+            const marker=L.marker([y,x],{title:label,alt:label,keyboard:true,zIndexOffset:active?200:0,icon:L.divIcon({className:'road-time'+(active?' selected':''),iconSize:[72,32],iconAnchor:[36,16],html:(index===0?'★ ':'')+Math.ceil(road.seconds/60)+' min'})}).addTo(group)
+            marker.on('click',()=>chooseRoad(index))
+          }
+        }
+
         const [lon,lat]=route.road.end.location;
         if(route.road.end.distance>2)L.polyline([[lat,lon],coord(route.bay)],{color:'#b87420',weight:3,dashArray:'5 6'}).bindTooltip(tip('Unverified connection from road to entrance')).addTo(group);
         const [startLon,startLat]=route.road.start.location;
@@ -54,9 +72,13 @@ export default function JourneyMap({dropName,tilted,demo,venue,route,mode,curren
       nodes.slice(1).forEach((n,i)=>{if(visible(n)||visible(nodes[i]))L.polyline([coord(nodes[i]),coord(n)],{color:'#087a4c',weight:6}).addTo(group);});
       venue.nodes.filter(n=>visible(n)&&(n.kind==='entrance'||n.kind==='platform')).forEach(n=>dot(n,n.kind==='entrance'?'#176b4d':'#3c6598',`${n.name} · ${n.levelName||n.level}`,5));
     }
-    const bounds=group.getBounds();if(bounds.isValid())m.fitBounds(bounds,{animate:false,paddingTopLeft:[innerWidth>800?425:32,130],paddingBottomRight:[45,innerWidth>800?70:Math.min(310,innerHeight*.43)],maxZoom:mode==='indoor'?19:16});
+    const bounds=group.getBounds();const fitKey=route?.roads||venue
+    if(!following&&!demo&&bounds.isValid()&&(fitted.current!==fitKey||!route||picking)){
+      fitted.current=fitKey
+      m.fitBounds(bounds,{animate:false,paddingTopLeft:[innerWidth>800?425:32,130],paddingBottomRight:[45,innerWidth>800?70:Math.min(310,innerHeight*.43)],maxZoom:mode==='indoor'?19:16});
+    }
     return()=>group.remove();
-  },[venue,route,mode,floor,pickup,dropName]);
+  },[venue,route,mode,floor,pickup,dropName,following,demo,chooseRoad,picking]);
   useEffect(()=>{
     const m=map.current;if(!m)return;moving.current?.remove();
     const p=mode==='outdoor'&&!sim&&progress>0?pointAlongRoute(route?.road?.geometry.coordinates,progress):mode==='indoor'&&!following&&currentNode&&(floor==='all'||String(currentNode.level)===String(floor))?[currentNode.lon,currentNode.lat]:null;
@@ -76,9 +98,11 @@ export default function JourneyMap({dropName,tilted,demo,venue,route,mode,curren
     return()=>marker.remove()
   },[navigating,lat,lon,arrowHeading])
   useEffect(()=>{
-    if(!following||lat==null||lon==null)return
+    if(!following){initialized.current=false;fitted.current=null;return}
+    if(lat==null||lon==null)return
     const m=map.current,p=[lat,lon]
-    m.setView(p,mode==="indoor"?19:tilted?16:17,{animate:false})
+    if(initialized.current)m.panTo(p,{animate:false})
+    else {m.setView(p,mode==="indoor"?19:tilted?16:17,{animate:false});initialized.current=true}
     m.panBy([innerWidth>800?-180:0,innerWidth>800?0:85],{animate:false})
   },[lat,lon,mode,route,following,floor,tilted])
   const [bearing,setBearing]=useState(0)

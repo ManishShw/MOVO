@@ -44,12 +44,27 @@ export async function planRoadJourney(venue,target,profile,pickup,options={},req
   if(!plan)throw new Error('No drivable approach within 80 m of an eligible entrance was found. Try another station or pickup.');
   }
   const radius=venue.roadOnly?500:80
-  const result=await request(`route/v1/driving/${coordinate(pickup)};${coordinate(plan.bay)}?overview=full&geometries=geojson&steps=true&generate_hints=false&radiuses=250;${radius}`);
-  const road=result.routes?.[0],points=road?.geometry?.coordinates;
-  if(!road || !Number.isFinite(road.distance) || !Number.isFinite(road.duration) || road.distance<0 || road.duration<0 || !points?.length || !points.every(validPoint)||!Array.isArray(road.legs))throw new Error('The road service returned incomplete route geometry. Please retry.');
+  const result=await request(`route/v1/driving/${coordinate(pickup)};${coordinate(plan.bay)}?overview=full&geometries=geojson&steps=true&alternatives=true&generate_hints=false&radiuses=250;${radius}`);
+  if(!Array.isArray(result.routes)||!result.routes.length)throw new Error('The road service returned incomplete route geometry. Please retry.')
   const end=result.waypoints?.[1],start=result.waypoints?.[0];
   if(!end||!start||!validPoint(end.location)||!validPoint(start.location)||!Number.isFinite(end.distance)||end.distance>radius||!Number.isFinite(start.distance)||start.distance>250)throw new Error('The road approach is too far from the selected pickup or entrance.');
-  return {...plan,roadDistance:road.distance,roadSeconds:road.duration+(plan.bay.roadDelaySeconds||0),road:{distance:road.distance,geometry:road.geometry,steps:road.legs.flatMap(l=>l.steps||[]),start,end,provider:'OSRM / OpenStreetMap'},warnings:[...plan.warnings,`Road endpoint is ${Math.round(end.distance)} m from the selected destination. The curb-to-door connection and stopping permission are unverified.`,'Driving times use road data, not live traffic.']};
+  const roads=[],seen=new Set()
+  for(const road of [...(result.routes||[])].sort((a,b)=>a.duration-b.duration||a.distance-b.distance)){
+    const points=road.geometry?.coordinates
+    if(!Number.isFinite(road.distance)||!Number.isFinite(road.duration)||road.distance<0||road.duration<0||!points?.length||!points.every(validPoint)||!Array.isArray(road.legs))continue
+    const key=JSON.stringify(points)
+    if(seen.has(key))continue
+    seen.add(key)
+    const steps=road.legs.flatMap(l=>l.steps||[])
+    const via=road.legs[0]?.summary||steps.filter(s=>s.name).sort((a,b)=>b.distance-a.distance)[0]?.name
+    roads.push({distance:road.distance,seconds:road.duration+(plan.bay.roadDelaySeconds||0),geometry:road.geometry,steps,via,start,end,provider:'OSRM / OpenStreetMap'})
+  }
+  if(!roads.length)throw new Error('The road service returned incomplete route geometry. Please retry.')
+  return selectRoad({...plan,roads,warnings:[...plan.warnings,`Road endpoint is ${Math.round(end.distance)} m from the selected destination. The curb-to-door connection and stopping permission are unverified.`,'Driving times use road data, not live traffic.']},0)
+}
+export function selectRoad(plan,index){
+  const road=plan.roads[index]
+  return {...plan,roadIndex:index,road,roadDistance:road.distance,roadSeconds:road.seconds}
 }
 export function roadInstruction(step) {
   const {type,modifier,exit}=step.maneuver||{},road=step.name?` onto ${step.name}`:'';

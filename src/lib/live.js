@@ -62,6 +62,8 @@ export function useLive(route,updateOrigin){
  const [attempt,retry]=useState(0)
  const [issue,report]=useState(false)
  origin.current=updateOrigin
+ const planned=useRef(route)
+ planned.current=route
  useEffect(()=>{
   if(!active)return
   let ended=false,first=true,timeout,id,recovery=false
@@ -84,7 +86,12 @@ export function useLive(route,updateOrigin){
    clearTimeout(timeout)
    timeout=setTimeout(()=>fail('GPS signal lost. Waiting for an update.'),20000)
    const p={lat:c.latitude,lon:c.longitude,accuracy:c.accuracy,speed:c.speed,heading:Number.isFinite(c.heading)&&c.heading>=0&&c.speed!==0?c.heading:null}
-   if(first){first=false;origin.current(p)}
+   if(first){
+    first=false
+    // Keep the chosen path when navigation begins on it.
+    const plan=planned.current
+    if(!plan?.road||matchRoad(plan.road,p).offset>Math.max(45,p.accuracy*1.6))origin.current(p)
+   }
    fix(p);report(false);say('')
   }
   function error(err){

@@ -8,7 +8,7 @@ export function nearby(point,venues){
 function distanceText(m){
  return m<1000?Math.round(m)+' m':(m/1000).toFixed(m<10000?1:0)+' km'
 }
-export default function PlaceSearch({label,venues,selected,choose,map,children,origin,fromGPS}){
+export default function PlaceSearch({label,venues,selected,choose,map,children,origin,fromGPS,focus=false}){
  const [query,type]=useState(''),[results,list]=useState([]),[status,note]=useState('')
  const pending=useRef(),timer=useRef()
  function cancel(){
@@ -74,7 +74,7 @@ export default function PlaceSearch({label,venues,selected,choose,map,children,o
  }
  return <div className="place-search">
   <label htmlFor={'search-'+label}>{label}</label>
-  <form onSubmit={submit}><input id={'search-'+label} type="search" autoComplete="off" aria-controls={label+"-results"} placeholder={selected||"Search an address or place"} value={query} onChange={e=>clear(e.target.value)}/></form>
+  <form onSubmit={submit}><input autoFocus={focus} id={'search-'+label} type="search" autoComplete="off" aria-controls={label+"-results"} placeholder={selected||"Search an address or place"} value={query} onChange={e=>clear(e.target.value)}/></form>
   {status&&!local.length&&<p role="status">{status}</p>}
   {origin&&choices.length>0&&!point&&<small>Nearest first · Straight-line distance from {fromGPS?'you':'pickup'}</small>}
   <div id={label+"-results"} className="choices" aria-live="polite">{choices.map((p,i)=><button key={i} onClick={()=>select(point||p)}>
