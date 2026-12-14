@@ -1,10 +1,10 @@
 // Leave distance and midpoint changes to the map's existing zoom/pan controls.
-export function listenForTwist(surface,rotate,release=()=>{}){
+export function listenForTwist(surface,rotate,release=()=>{},begin=()=>{}){
  const events=new AbortController()
  let ids,previous,turning=false
  const angle=(a,b)=>Math.atan2(b.clientY-a.clientY,b.clientX-a.clientX)
  function reset(){
-  if(turning)release()
+  if(ids)release()
   ids=null
   turning=false
  }
@@ -13,6 +13,7 @@ export function listenForTwist(surface,rotate,release=()=>{}){
   if(e.touches.length!==2)return
   const [a,b]=e.touches
   ids=[a.identifier,b.identifier]
+  begin()
   previous=angle(a,b)
  }
  function move(e){

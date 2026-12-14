@@ -158,7 +158,10 @@
 .road-3d .road-plane{transform:perspective(175vmax) rotateX(41deg) scale(1.72);transform-origin:50% 50%}
 .road-3d .osm-map{background:#dbeae3}
 .prepare-turn{display:block;font-size:.88rem;font-weight:650;color:#fff}
-.maps .three-host .north-toggle{top:160px}
+.maps .three-host .north-toggle{top:198px}
+.indoor-zoom{position:absolute;right:18px;top:102px;z-index:5;background:white;border-radius:12px;box-shadow:0 2px 10px #1233;overflow:hidden}
+.indoor-zoom button{display:block;width:44px;height:44px;color:#104b3c;background:white;font-size:24px;font-weight:650}
+.indoor-zoom button+button{border-top:1px solid #d1dfdc}
 .maps .panel-handle,.maps .toggle-tools{display:none}
 @media(max-width:800px){
  .maps .sheet{padding-top:0;scroll-padding-top:48px}
@@ -228,7 +231,7 @@
   .maps .osm-map .leaflet-top.leaflet-right {top:65px;left:0;right:auto}
   .maps .osm-map .leaflet-control-zoom {margin-left:10px}
   .maps .north-toggle,.maps .three-host .north-toggle {left:8px;right:auto;top:164px}
-  .maps .three-host .north-toggle {top:72px}
+  .maps .indoor-zoom {top:68px;left:10px;right:auto}
   .maps .message {left:88px;top:70px;width:calc(100vw - 194px);max-height:30dvh;overflow:auto}
 }
 

@@ -9,7 +9,8 @@ export default function Venue3D({venue,route,currentNode,floor,following,step}) 
   const navigate=useRef(null)
   const popup=useRef(null)
   const [explore,setExplore]=useState(false)
-  useEffect(()=>setExplore(false),[step,following])
+  const zoom=useRef(null)
+  useEffect(()=>setExplore(false),[following])
   useEffect(()=>{
     let renderer,frame,controls,observer,labels,stopTwist;
     const scene=new THREE.Scene();
@@ -59,6 +60,13 @@ export default function Venue3D({venue,route,currentNode,floor,following,step}) 
       const target=new THREE.Vector3(),eye=new THREE.Vector3(),focus=new THREE.Vector3()
       let tracking=false,initial=true
       const drag=()=>{if(tracking){tracking=false;setExplore(true)}}
+      zoom.current=factor=>{
+        drag()
+        const offset=camera.position.clone().sub(controls.target)
+        const distance=THREE.MathUtils.clamp(offset.length()*factor,controls.minDistance,controls.maxDistance)
+        camera.position.copy(controls.target).add(offset.setLength(distance))
+        controls.update()
+      }
       const vertical=new THREE.Vector3(0,1,0)
       stopTwist=listenForTwist(renderer.domElement,delta=>{
         drag()
@@ -101,6 +109,10 @@ export default function Venue3D({venue,route,currentNode,floor,following,step}) 
   },[venue,route,following,floor]);
   useEffect(()=>navigate.current?.(currentNode,step,explore),[venue,route,currentNode,step,explore,following,floor])
   return <div className="three-host" ref={host}>
+    {!error&&<div className="indoor-zoom">
+      <button aria-label="Zoom in" onClick={()=>zoom.current?.(.75)}>+</button>
+      <button aria-label="Zoom out" onClick={()=>zoom.current?.(1/.75)}>−</button>
+    </div>}
     <div className="node-anchor" ref={popup} hidden>
       <div className="node-label"><div aria-live="polite"><strong/><small/></div><button aria-label="Close node label">×</button></div>
     </div>

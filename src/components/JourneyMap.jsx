@@ -40,9 +40,9 @@ export default function JourneyMap({motion,step,chooseRoad,dropName,tilted,demo,
       setManualAngle(true)
       m.setBearing(m.getBearing()+delta*180/Math.PI)
       setBearing(m.getBearing())
-    },()=>{twisting.current=false})
+    },()=>{twisting.current=false},()=>{twisting.current=true})
     L.control.zoom({position:'topright'}).addTo(m);
-    const tiles=L.tileLayer(import.meta.env.VITE_OSM_TILE_URL||'https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>',referrerPolicy:'strict-origin-when-cross-origin'}).addTo(m);
+    const tiles=L.tileLayer(import.meta.env.VITE_OSM_TILE_URL||'https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxNativeZoom:19,maxZoom:21,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>',referrerPolicy:'strict-origin-when-cross-origin'}).addTo(m);
     tiles.on('tileerror',()=>setTileError(true));
     m.on('click',e=>{if(clickHandler.current.picking)clickHandler.current.onPick?.({lat:e.latlng.lat,lon:e.latlng.lng});});
     const resize=new ResizeObserver(()=>{if(map.current===m)m.invalidateSize({animate:false})});resize.observe(host.current);
@@ -173,7 +173,7 @@ export default function JourneyMap({motion,step,chooseRoad,dropName,tilted,demo,
     let frame
     const t=performance.now()
     function animate(now){
-      if(hand.current)return
+      if(hand.current||twisting.current)return
       const f=matchMedia('(prefers-reduced-motion: reduce)').matches?1:Math.min(1,Math.max(0,(now-t)/(compass==null?360:135)))
       const angle=start+delta*f*(2-f)
       m.setBearing(angle);setBearing(angle)
