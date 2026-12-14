@@ -11,6 +11,13 @@ export default function JourneyMap({motion,step,chooseRoad,dropName,tilted,demo,
   const initialized=useRef(false),fitted=useRef(null)
   const hand=useRef(false),twisting=useRef(false)
   const [manualAngle,setManualAngle]=useState(false)
+  const [exploring,setExploring]=useState(false)
+  const [followDemo,setFollowDemo]=useState(false)
+  function recenter(){
+    map.current.stop()
+    if(sim)setFollowDemo(true)
+    setExploring(false)
+  }
   function restore(){
     if(!hand.current){toggleNorth();return}
     hand.current=false
@@ -23,7 +30,7 @@ export default function JourneyMap({motion,step,chooseRoad,dropName,tilted,demo,
   }
   const sim=motion&&mode==='outdoor'?route.road.geometry.coordinates:null
   const sample=useMemo(()=>sim?routeSampler(sim):null,[sim])
-  if(sim)following=tilted
+  if(sim)following=tilted||followDemo
   const compass=useCompass(sensor&&!north,heading)
   const rotating=!north&&(sensor||following)
   const host=useRef(null),map=useRef(null),moving=useRef(null),layer=useRef(null),clickHandler=useRef({onPick,picking});
@@ -103,6 +110,17 @@ export default function JourneyMap({motion,step,chooseRoad,dropName,tilted,demo,
   const position=mode==='indoor'?currentNode:gps
   const lat=position?.lat,lon=position?.lon
   const navigating=following||!!sim
+  useEffect(()=>{
+    if(!navigating){
+      setExploring(false)
+      setFollowDemo(false)
+      return
+    }
+    const m=map.current
+    const pan=()=>{if(!twisting.current)setExploring(true)}
+    m.on('dragstart',pan)
+    return()=>{m.off('dragstart',pan)}
+  },[navigating,venue.id])
   const arrowHeading=(mode==='indoor'||sim?heading:compass??heading)??0
   const arrow=useRef(null),dial=useRef(null)
   const visible=navigating&&(!!motion||lat!=null&&lon!=null)
@@ -132,11 +150,11 @@ export default function JourneyMap({motion,step,chooseRoad,dropName,tilted,demo,
       last=now
       const p=at(t),pos=L.latLng(p.lat,p.lon)
       const course=sample?bearingBetween(at(t-look),at(t+look)):heading
-      if(following&&!initialized.current){
+      if(following&&!initialized.current&&!exploring){
         m.setView(pos,sample?16:19,{animate:false})
         initialized.current=true
       }
-      if(following&&!twisting.current){
+      if(following&&!twisting.current&&!exploring){
         const desired=north?0:-(course??0)
         const delta=((desired-m.getBearing()+540)%360+360)%360-180
         if(!hand.current&&Math.abs(delta)>.1){
@@ -152,20 +170,20 @@ export default function JourneyMap({motion,step,chooseRoad,dropName,tilted,demo,
     motion.draw=draw
     draw(motion.fraction)
     return()=>{motion.draw=null}
-  },[motion,following,heading,sample,route,currentNode,step,north])
+  },[motion,following,heading,sample,route,currentNode,step,north,exploring])
   useEffect(()=>{
     if(!following){initialized.current=false;fitted.current=null;return}
-    if(motion||twisting.current)return
+    if(motion||twisting.current||exploring)return
     if(lat==null||lon==null)return
     const m=map.current,p=[lat,lon]
     if(initialized.current)m.panTo(p,{animate:false})
     else {m.setView(p,mode==="indoor"?19:17,{animate:false});initialized.current=true}
     m.panBy([innerWidth>800?-180:0,innerWidth>800?0:85],{animate:false})
-  },[lat,lon,mode,route,following,floor,tilted,motion])
+  },[lat,lon,mode,route,following,floor,tilted,motion,exploring])
   const [bearing,setBearing]=useState(0)
   useEffect(()=>{
     const m=map.current
-    if(!m||manualAngle||motion&&following)return
+    if(!m||manualAngle||exploring||motion&&following)return
     const direction=compass??(following?heading:null)
     const target=rotating&&Number.isFinite(direction)?-direction:0
     const start=m.getBearing(),delta=((target-start+540)%360+360)%360-180
@@ -181,6 +199,8 @@ export default function JourneyMap({motion,step,chooseRoad,dropName,tilted,demo,
     }
     frame=requestAnimationFrame(animate)
     return()=>cancelAnimationFrame(frame)
-  },[heading,compass,rotating,following,mode,motion,manualAngle])
-  return <div className={`osm-wrapper ${tilted?'road-3d':''} ${picking?'picking-location':''}`}><div className="osm-map" ref={host} role="region" aria-label="OpenStreetMap street map"/>{<button className="north-toggle" aria-label={manualAngle?(rotating?'Resume automatic rotation':'Reset to north up'):rotating?'Switch to north up':'Follow phone heading'} onClick={restore}><b ref={dial} style={{transform:'rotate('+bearing+'deg)'}}>N</b>{manualAngle?(rotating?'Follow':'Reset'):!rotating?'North up':compass!=null?'Compass':following?'Follow':'Waiting…'}</button>}{picking&&<div className="map-pick-hint">Click a road to set your {picking}. You can also enter coordinates.</div>}{tileError&&<div className="tile-error" role="status">Some map tiles could not load. Check your connection, then reload.</div>}<a className="fix-map" href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">Report a map issue</a></div>;
+  },[heading,compass,rotating,following,mode,motion,manualAngle,exploring])
+  return <div className={`osm-wrapper ${tilted?'road-3d':''} ${picking?'picking-location':''}`}><div className="osm-map" ref={host} role="region" aria-label="OpenStreetMap street map"/>
+    {exploring&&navigating?<button className="north-toggle" onClick={recenter}>Recenter</button>:
+      <button className="north-toggle" aria-label={manualAngle?(rotating?'Resume automatic rotation':'Reset to north up'):rotating?'Switch to north up':'Follow phone heading'} onClick={restore}><b ref={dial} style={{transform:'rotate('+bearing+'deg)'}}>N</b>{manualAngle?(rotating?'Follow':'Reset'):!rotating?'North up':compass!=null?'Compass':following?'Follow':'Waiting…'}</button>}{picking&&<div className="map-pick-hint">Click a road to set your {picking}. You can also enter coordinates.</div>}{tileError&&<div className="tile-error" role="status">Some map tiles could not load. Check your connection, then reload.</div>}<a className="fix-map" href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">Report a map issue</a></div>;
 }

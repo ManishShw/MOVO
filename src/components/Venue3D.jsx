@@ -4,7 +4,7 @@ import {indoorLabels} from './indoorLabels'
 import {listenForTwist} from '../lib/twist'
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-export default function Venue3D({venue,route,currentNode,floor,following,step}) {
+export default function Venue3D({venue,route,currentNode,floor,following,step,motion}) {
   const host=useRef(null), [error,setError]=useState('');
   const navigate=useRef(null)
   const popup=useRef(null)
@@ -27,6 +27,12 @@ export default function Venue3D({venue,route,currentNode,floor,following,step}) 
       const center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3()),radius=Math.max(size.x,size.z,160);
       camera.position.set(center.x+radius*.85,center.y+radius*1.05,center.z+radius*1.1);
       controls=new OrbitControls(camera,renderer.domElement); controls.target.copy(center); controls.enableDamping=true; controls.minDistance=30; controls.maxDistance=radius*4;
+      if(following){
+        controls.touches.ONE=THREE.TOUCH.PAN
+        controls.mouseButtons.LEFT=THREE.MOUSE.PAN
+        controls.mouseButtons.RIGHT=THREE.MOUSE.ROTATE
+        renderer.domElement.setAttribute('aria-label','3D indoor map. Drag to pan, twist or right-drag to rotate, pinch or scroll to zoom. Tap a node to inspect it.')
+      }
       scene.add(new THREE.AmbientLight(0xffffff,2.3)); const light=new THREE.DirectionalLight(0xffffff,3);light.position.set(100,300,200);scene.add(light);
       const visible=n=>following||floor==='all'||String(n.level)===String(floor);
       const levels=[...new Set(venue.nodes.map(n=>n.level))];
@@ -74,11 +80,17 @@ export default function Venue3D({venue,route,currentNode,floor,following,step}) 
         controls.update()
       })
       labels=indoorLabels({canvas:renderer.domElement,camera,scene,nodes:venue.nodes.filter(visible),coords,arrow:dot,popup:popup.current,explore:drag})
-      navigate.current=(node,index,free)=>{
+      const origin=new THREE.Vector3(),leg=new THREE.Vector3(),shift=new THREE.Vector3()
+      const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+      let clock=null
+      navigate.current=(node,index,free,playback)=>{
+        clock=playback
         dot.visible=!!node&&visible(node)
         tracking=following&&!free&&!!node
         if(!node)return
-        target.copy(coords(node))
+        origin.copy(coords(node))
+        leg.copy(coords(route.indoor.nodes[index+1]||node)).sub(origin)
+        target.copy(origin).addScaledVector(leg,clock?.fraction??0)
         renderer.domElement.dataset.checkpoint=node.id
         const angle=(indoorHeading(route.indoor.nodes,index)??0)*Math.PI/180
         dot.rotation.y=-angle
@@ -94,8 +106,14 @@ export default function Venue3D({venue,route,currentNode,floor,following,step}) 
       const resize=()=>{if(!host.current)return;const {width,height}=host.current.getBoundingClientRect();renderer.setSize(width,height);camera.aspect=width/Math.max(height,1);camera.updateProjectionMatrix();if(following)camera.setViewOffset(width,height,width>800?-170:0,width>800?0:height*.15,width,height);};
       observer=new ResizeObserver(resize);observer.observe(host.current);resize();
       const animate=()=>{
+        if(clock&&!reduced.matches){
+          shift.copy(origin).addScaledVector(leg,clock.fraction).sub(target)
+          target.add(shift)
+          if(tracking){eye.add(shift);focus.add(shift)}
+          else dot.position.copy(target)
+        }
         if(tracking){
-          const amount=matchMedia('(prefers-reduced-motion: reduce)').matches?1:.105
+          const amount=reduced.matches?1:.105
           dot.position.lerp(target,amount);camera.position.lerp(eye,amount);controls.target.lerp(focus,amount)
         }
         controls.update()
@@ -107,7 +125,7 @@ export default function Venue3D({venue,route,currentNode,floor,following,step}) 
     }catch {setError('3D is unavailable on this device. Use the 2D map for the complete route.');}
     return ()=>{navigate.current=null;cancelAnimationFrame(frame);stopTwist?.();labels?.dispose();observer?.disconnect();controls?.dispose();scene.traverse(o=>{o.geometry?.dispose();if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose();});renderer?.dispose();renderer?.domElement.remove();};
   },[venue,route,following,floor]);
-  useEffect(()=>navigate.current?.(currentNode,step,explore),[venue,route,currentNode,step,explore,following,floor])
+  useEffect(()=>navigate.current?.(currentNode,step,explore,motion),[venue,route,currentNode,step,explore,following,floor,motion])
   return <div className="three-host" ref={host}>
     {!error&&<div className="indoor-zoom">
       <button aria-label="Zoom in" onClick={()=>zoom.current?.(.75)}>+</button>
