@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 
 const wrap=angle=>(angle%360+360)%360
-export function useCompass(enabled,course){
+export function useCompass(enabled,course,absoluteOnly=false){
  const fallback=useRef(course)
  fallback.current=course
  const [heading,setHeading]=useState(null)
@@ -19,6 +19,7 @@ export function useCompass(enabled,course){
   function orient(e){
    const now=performance.now(),screenAngle=window.screen.orientation?.angle??window.orientation??0
    if(Number.isFinite(e.webkitCompassHeading)&&e.webkitCompassHeading>=0){
+    if(absoluteOnly&&e.webkitCompassAccuracy<0)return
     absolute=now
     publish(e.webkitCompassHeading+screenAngle)
    }else if(Number.isFinite(e.alpha)){
@@ -28,7 +29,7 @@ export function useCompass(enabled,course){
      offset=undefined
      publish(raw)
     }else{
-     if(now-absolute<1500)return
+     if(absoluteOnly||now-absolute<1500)return
      offset??=(last??fallback.current??0)-raw
      publish(raw+offset)
     }
@@ -51,13 +52,13 @@ export function useCompass(enabled,course){
   }
   window.addEventListener('deviceorientationabsolute',orient)
   window.addEventListener('deviceorientation',orient)
-  window.addEventListener('devicemotion',motion)
+  if(!absoluteOnly)window.addEventListener('devicemotion',motion)
   return()=>{
    clearTimeout(expiry)
    window.removeEventListener('deviceorientationabsolute',orient)
    window.removeEventListener('deviceorientation',orient)
    window.removeEventListener('devicemotion',motion)
   }
- },[enabled])
+ },[enabled,absoluteOnly])
  return enabled?heading:null
 }

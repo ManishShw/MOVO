@@ -14,6 +14,7 @@ import PlaceSearch,{nearby} from './components/PlaceSearch'
 import {indoorHeading,nextTurn} from './lib/live'
 import Dropoffs from './components/Dropoffs'
 import JourneyMap from './components/JourneyMap';
+import IndoorArrow,{arrowText,usePhone} from './components/IndoorArrow'
 import {useRoadJourney} from './lib/useRoadJourney';
 import {roadInstruction} from './lib/roads';
 const Venue3D=lazy(()=>import('./components/Venue3D'));
@@ -180,6 +181,11 @@ export default function App(){
     return()=>cancelAnimationFrame(frame)
   },[running,motion])
   const demoTurn=stage==='outdoor'&&route?nextTurn(route.road,progress*route.roadDistance):null
+  const phone=usePhone()
+  const [arrowOpen,setArrowOpen]=useState(false)
+  const canUseArrow=phone&&stage==='indoor'&&mapMode==='indoor'&&!!route?.indoor.edges[step]
+  const showArrow=canUseArrow&&arrowOpen
+  useEffect(()=>{if(!canUseArrow)setArrowOpen(false)},[canUseArrow])
   const currentInstruction=stage==='arrived'?t.arrived:stage==='indoor'&&route?.indoor.edges[step]?instruction(route.indoor.edges[step],route.indoor.nodes[step+1],language):demoTurn?demoTurn.announcement:'';
   useEffect(()=>{if(modal==='directions'&&!live.issue)setModal('')},[live.issue,modal])
   const cue=route?.selectionUnavailable?'Your drop-off is unavailable. Choose another entrance before continuing.':(live.match?.near&&roadOnly?"Near drop-off. Confirm arrival.":"")||live.status||roadError||(live.off?'Off route. Recalculating…':live.match?.cue||'Calculating from your location…')
@@ -228,6 +234,7 @@ export default function App(){
   if(parent==='origin')add('Back to '+(browsing?'destination search':'trip'),()=>show(browsing?'where':'compact'))
   if(parent==='plan'||parent==='details')add('Back to trip',()=>show('compact'))
   if(picking)add('Cancel map selection',cancelPin)
+  if(showArrow)add('Back to indoor map',()=>setArrowOpen(false))
   if(modal)add('Close dialog',()=>setModal(''))
   const back=useMapBack(layers)
   return <div className={`app maps panel-${panel} ${guiding?"navigating":""} ${contrast?'high-contrast':''} ${large?'large-text':''}`}>
@@ -254,6 +261,7 @@ export default function App(){
         </aside>}
         <section className="journey-panel" ref={routeSection} aria-label="Journey result">
           <div className="map-card card">
+            {showArrow?<button className="finder-map" onClick={()=>setArrowOpen(false)}><Layers size={18}/>{arrowText[language].map}</button>:
             <div className={`map-toolbar ${hideTools?'tools-folded':''}`}>
               <button className="toggle-tools" aria-expanded={!hideTools} aria-label={hideTools?'Expand map controls':'Collapse map controls'} onClick={()=>setHideTools(v=>!v)}>{hideTools?<Layers size={19}/>:<ChevronDown size={18}/>}</button>
               <div className="segmented">
@@ -263,12 +271,15 @@ export default function App(){
               <div className="map-tools">
                 {!guiding&&mapMode==='indoor'&&<><select aria-label="Displayed floor" className="floor-select" value={floor} onChange={e=>setFloor(e.target.value)}><option value="all">All levels</option>{[...new Set(venue.nodes.map(n=>n.level))].sort((a,b)=>b-a).map(l=><option key={l} value={l}>{venue.nodes.find(n=>n.level===l)?.levelName} ({l})</option>)}</select></>}
                 <button disabled={!!picking} className={`view-toggle ${view3d?'active':''}`} aria-pressed={view3d} onClick={()=>setView3d(v=>!v)}><Layers size={16}/>{view3d?'2D map':'3D view'}</button>
+                {canUseArrow&&<button className="finder-open" onClick={()=>{setArrowOpen(true);if(!sensor)enableSensor()}}><Compass size={18}/>{arrowText[language].arrow}</button>}
                 {!guiding&&<button className="icon-button" disabled={roadOnly} aria-label="Route and elevator settings" onClick={()=>setModal('settings')}><SlidersHorizontal size={18}/></button>}
               </div>
             </div>
+            }
             <div className="map-viewport">
-              {mapMode==='indoor'&&view3d?<Suspense fallback={<div className="loading-state">Loading 3D venue…</div>}><Venue3D motion={stage==='indoor'?motion:null} following={stage==='indoor'} step={step} venue={venue} route={route} currentNode={currentNode} floor={floor}/></Suspense>:<JourneyMap motion={stage===mapMode?motion:null} step={step} chooseRoad={!live.active&&stage==='ready'?chooseRoad:null} dropName={dropName} tilted={view3d&&mapMode==='outdoor'} demo={stage==='outdoor'} key={`${venue.id}-${mapMode}`} venue={venue} route={route} mode={mapMode} currentNode={currentNode} floor={floor} pickup={pickup} progress={progress} gps={live.position} heading={mapMode==='indoor'&&stage==='indoor'?indoorHeading(route?.indoor.nodes||[],step):live.position?.heading??live.match?.heading} sensor={sensor} north={north} toggleNorth={()=>{if(north||!sensor&&!live.active&&!manual){enableSensor();setNorth(false)}else{setNorth(true);setSensor(false)}}} following={live.active||stage==='indoor'&&mapMode==='indoor'} onPick={p=>{if(picking==='drop-off')chooseDrop(p);else pickLocation(p)}} picking={mapMode==='outdoor'?picking:false}/>}
-              {view3d&&mapMode==='indoor'&&<div className="map-bottom"><span>MBTA GTFS · 3D pathway schematic</span></div>}
+              {showArrow?<IndoorArrow indoor={route.indoor} step={step} motion={motion} sensor={sensor} language={language}/>:
+              mapMode==='indoor'&&view3d?<Suspense fallback={<div className="loading-state">Loading 3D venue…</div>}><Venue3D motion={stage==='indoor'?motion:null} following={stage==='indoor'} step={step} venue={venue} route={route} currentNode={currentNode} floor={floor}/></Suspense>:<JourneyMap motion={stage===mapMode?motion:null} step={step} chooseRoad={!live.active&&stage==='ready'?chooseRoad:null} dropName={dropName} tilted={view3d&&mapMode==='outdoor'} demo={stage==='outdoor'} key={`${venue.id}-${mapMode}`} venue={venue} route={route} mode={mapMode} currentNode={currentNode} floor={floor} pickup={pickup} progress={progress} gps={live.position} heading={mapMode==='indoor'&&stage==='indoor'?indoorHeading(route?.indoor.nodes||[],step):live.position?.heading??live.match?.heading} sensor={sensor} north={north} toggleNorth={()=>{if(north||!sensor&&!live.active&&!manual){enableSensor();setNorth(false)}else{setNorth(true);setSensor(false)}}} following={live.active||stage==='indoor'&&mapMode==='indoor'} onPick={p=>{if(picking==='drop-off')chooseDrop(p);else pickLocation(p)}} picking={mapMode==='outdoor'?picking:false}/>}
+              {!showArrow&&view3d&&mapMode==='indoor'&&<div className="map-bottom"><span>MBTA GTFS · 3D pathway schematic</span></div>}
             </div><div className="journey-phases"><button className={stage==='outdoor'||stage==='ready'?'current':''} onClick={()=>setMapMode('outdoor')}><span><CarFront size={16}/></span><div><strong>01 <b>{t.outdoor}</b></strong><small>Pickup to entrance</small></div></button><div className="phase-connector"/><button className={stage==='indoor'||stage==='arrived'?'current':''} onClick={()=>setMapMode('indoor')}><span><Footprints size={16}/></span><div><strong>02 <b>{t.indoor}</b></strong><small>Entrance to destination</small></div></button><span className="seamless-label"><BadgeCheck size={15}/> One connected journey</span></div>
           </div>
           <div className="sheet" hidden={panel==='plan'&&!live.active}>

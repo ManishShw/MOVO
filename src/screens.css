@@ -235,6 +235,45 @@
   .maps .message {left:88px;top:70px;width:calc(100vw - 194px);max-height:30dvh;overflow:auto}
 }
 
+.maps .finder-open,.maps .finder-map {
+  display:flex;gap:5px;align-items:center;justify-content:center;min-height:44px;
+  padding:7px;border-radius:12px;background:#d4ff95;color:#10382b;font-weight:700
+}
+.maps .finder-map {position:absolute;right:12px;top:76px;z-index:11;padding-inline:14px}
+.maps .map-viewport:has(.indoor-finder){background:#062a22}
+.indoor-finder {
+  position:absolute;inset:92px 0 0 398px;color:#f5fff3;text-align:center;
+  display:flex;flex-direction:column;align-items:center;justify-content:safe center;
+  gap:clamp(12px,3dvh,28px);overflow:auto;padding:12px 20px;
+  background:radial-gradient(ellipse at center,#115642,transparent 71%)
+}
+.finder-dial {
+  flex:none;position:relative;width:min(62vw,29dvh,310px);aspect-ratio:1;
+  border-radius:50%;display:grid;place-items:center;color:#d4ff95;
+  background:radial-gradient(circle,#24976255,transparent 68%);border:1px solid #c6ffcc55
+}
+.finder-dial:before {
+  content:'';position:absolute;inset:5px;border-radius:inherit;
+  background:repeating-conic-gradient(#caffc78c 0deg 1deg,transparent 1deg 10deg);
+  mask:radial-gradient(closest-side,transparent 90%,black 91%)
+}
+.finder-dial svg{width:69%;height:69%;filter:drop-shadow(0 0 14px #b2ff6644)}
+@media(prefers-reduced-motion:no-preference){.finder-dial svg{transition:transform .17s ease-out}}
+.finder-readout{display:grid;gap:6px;max-width:100%;overflow-wrap:anywhere}
+.finder-readout strong{font-size:clamp(1.65rem,8vw,3.2rem);line-height:1.15}
+.finder-readout b{font-size:1.25rem;color:#d4ff95}
+.finder-readout span,.finder-readout small{font-size:.95rem;color:#daf1e6}
+@media(max-width:800px){
+  .indoor-finder{inset:116px 0 var(--sheet-height,35dvh)}
+  .maps .finder-map{top:68px}
+}
+@media(orientation:landscape) and (max-height:600px){
+  .indoor-finder{flex-direction:row;padding:6px 12px}
+  .finder-dial{width:min(23vw,33dvh)}
+  .finder-readout strong{font-size:1.6rem}
+  .maps .finder-map{top:68px}
+}
+
 
 
 
