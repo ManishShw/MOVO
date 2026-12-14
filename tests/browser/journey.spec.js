@@ -9,9 +9,10 @@ test('planner, driver-to-indoor transition, checkpoint arrival, and 3D map',asyn
   await page.getByRole('button',{name:'Start demo journey',exact:true}).click();
   await expect(page.locator('.live-instruction')).toContainText('Start on Test Street.');
   await expect(page.locator('.live-instruction')).not.toContainText('Driver view');
-  await expect(page.locator('.live-instruction')).toContainText('Checkpoint',{timeout:15000});
+  await expect(page.locator('.trip-head,.trip-body,.route-summary')).toHaveCount(0);
+  await expect(page.locator('.three-host canvas')).toBeVisible({timeout:20000});
   await page.getByRole('button',{name:'Pause',exact:true}).click();
-  await page.getByRole('button',{name:'3D view',exact:true}).click();
+  await expect(page.getByRole('button',{name:'2D map',exact:true})).toBeVisible();
   await expect(page.locator('.three-host canvas')).toBeVisible();
   const canvas=page.locator('.three-host canvas')
   const box=await canvas.boundingBox()
@@ -20,6 +21,7 @@ test('planner, driver-to-indoor transition, checkpoint arrival, and 3D map',asyn
   await expect(page.locator('.node-label strong')).not.toBeEmpty()
   await expect(page.getByRole('button',{name:'Recenter'})).toHaveCount(0)
   await page.screenshot({path:'test-results/indoor-3d.png',fullPage:true});
+  await page.getByText('End demo',{exact:true}).click();
   await page.getByRole('button',{name:'Details',exact:true}).click();await page.getByRole('button',{name:'Checkpoints',exact:true}).click();
   await page.getByText('Show route checkpoint codes').click();
   const last=await page.locator('.checkpoint-code').last().textContent();

@@ -159,7 +159,7 @@ export default function JourneyMap({motion,step,chooseRoad,dropName,tilted,demo,
     if(lat==null||lon==null)return
     const m=map.current,p=[lat,lon]
     if(initialized.current)m.panTo(p,{animate:false})
-    else {m.setView(p,mode==="indoor"?19:tilted?16:17,{animate:false});initialized.current=true}
+    else {m.setView(p,mode==="indoor"?19:17,{animate:false});initialized.current=true}
     m.panBy([innerWidth>800?-180:0,innerWidth>800?0:85],{animate:false})
   },[lat,lon,mode,route,following,floor,tilted,motion])
   const [bearing,setBearing]=useState(0)

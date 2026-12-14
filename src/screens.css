@@ -196,6 +196,37 @@
 }
 @media(max-width:480px){.maps .map-toolbar .view-toggle{min-height:36px;padding-inline:6px}.maps .map-toolbar .view-toggle svg{display:none}}
 
+.maps .map-toolbar {
+  inset:92px 98px auto auto;
+  transform:none;
+  flex-flow:column nowrap;
+  align-items:stretch;
+  gap:4px;
+  padding:5px;
+}
+.maps .map-toolbar :is(.segmented,.map-tools) {
+  flex-direction:column;
+  align-items:stretch;
+  margin:0;
+  gap:3px;
+}
+.maps .map-toolbar button {justify-content:center}
+.maps .map-toolbar .map-tools .icon-button {width:100%}
+.maps .map-toolbar .floor-select {width:96px}
+.maps .turn {margin:0}
+.maps .turn .live-instruction {margin:0;color:white;background:#104b3c}
+.maps .turn button {min-height:44px;padding:10px 12px}
+@media(max-width:800px){
+  .maps .map-toolbar {inset:68px 8px auto auto;max-height:calc(100dvh - 132px);overflow:auto}
+  .maps .map-toolbar .floor-select {width:76px}
+  .maps .map-toolbar .segmented button,.maps .map-toolbar .view-toggle {min-height:40px}
+  .maps .osm-map .leaflet-top.leaflet-right {top:65px;left:0;right:auto}
+  .maps .osm-map .leaflet-control-zoom {margin-left:10px}
+  .maps .north-toggle,.maps .three-host .north-toggle {left:8px;right:auto;top:164px}
+  .maps .three-host .north-toggle {top:72px}
+  .maps .message {left:88px;top:70px;width:calc(100vw - 194px);max-height:30dvh;overflow:auto}
+}
+
 
 
 

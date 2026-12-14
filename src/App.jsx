@@ -11,7 +11,7 @@ import {useMapBack} from './lib/useMapBack'
 import {useLive} from './lib/live';
 import {demoClock} from './lib/demo'
 import PlaceSearch,{nearby} from './components/PlaceSearch'
-import {indoorHeading,indoorPreview,nextTurn} from './lib/live'
+import {indoorHeading,nextTurn} from './lib/live'
 import Dropoffs from './components/Dropoffs'
 import JourneyMap from './components/JourneyMap';
 import {useRoadJourney} from './lib/useRoadJourney';
@@ -113,7 +113,7 @@ export default function App(){
   }
   const begin=()=>{
     gpsRequest.current++;setLocating(false);setMessage('')
-    reset();enableSensor();setNorth(false);setPicking(false);show('compact');setMapMode('outdoor');live.start()
+    reset();startView();enableSensor();setNorth(false);setPicking(false);show('compact');setMapMode('outdoor');live.start()
   }
   const enter=()=>{live.stop();manualMode(true);setStage('indoor');setStep(0);setMapMode('indoor');setFloor('all')}
   const [gpsNote,setGpsNote]=useState('')
@@ -180,7 +180,7 @@ export default function App(){
     return()=>cancelAnimationFrame(frame)
   },[running,motion])
   const demoTurn=stage==='outdoor'&&route?nextTurn(route.road,progress*route.roadDistance):null
-  const currentInstruction=stage==='arrived'?t.arrived:stage==='indoor'&&route?.indoor.edges[step]?[instruction(route.indoor.edges[step],route.indoor.nodes[step+1],language),indoorPreview(route.indoor.nodes,step,language)].filter(Boolean).join(' '):demoTurn?demoTurn.announcement:'';
+  const currentInstruction=stage==='arrived'?t.arrived:stage==='indoor'&&route?.indoor.edges[step]?instruction(route.indoor.edges[step],route.indoor.nodes[step+1],language):demoTurn?demoTurn.announcement:'';
   useEffect(()=>{if(modal==='directions'&&!live.issue)setModal('')},[live.issue,modal])
   const cue=route?.selectionUnavailable?'Your drop-off is unavailable. Choose another entrance before continuing.':(live.match?.near&&roadOnly?"Near drop-off. Confirm arrival.":"")||live.status||roadError||(live.off?'Off route. Recalculating…':live.match?.cue||'Calculating from your location…')
   const guidance=live.active&&live.match&&!live.off&&!live.match.near&&!route?.selectionUnavailable?live.match:null
@@ -197,11 +197,12 @@ export default function App(){
     speak(guidance?.announcement||(live.active?cue:currentInstruction))
   },[voice,speechKey,language])
   useEffect(()=>()=>window.speechSynthesis?.cancel(),[]);
-  const start=()=>{show("compact");if(!route)return;setStage('outdoor');setRunning(true);setProgress(0);setStep(0);setMapMode('outdoor');setFloor('all');};
+  const startView=()=>{setHideTools(false);setView3d(true)}
+  const start=()=>{show("compact");if(!route)return;startView();setStage('outdoor');setRunning(true);setProgress(0);setStep(0);setMapMode('outdoor');setFloor('all');};
   const changeVenue=id=>{setOriginal(null);setBay(null);setDrop(null);setTab("route");setMapMode("outdoor");const v=venues.find(v=>v.id===id);setVenueId(id);setTarget(v.nodes.find(n=>n.kind==='platform')?.id||'');setBlocked([]);};
   const importFile=async e=>{const file=e.target.files?.[0];if(!file)return;try{if(file.size>10*1024*1024)throw new Error('Choose a JSON file under 10 MB.');const json=JSON.parse(await file.text()),incoming=(Array.isArray(json)?json:[json]).map(validateVenue);if(!incoming.length)throw new Error('The file has no venues.');if(new Set(incoming.map(v=>v.id)).size!==incoming.length)throw new Error('Duplicate venue IDs in the import.');setVenues(old=>[...old.filter(v=>!incoming.some(n=>n.id===v.id)),...incoming]);setOriginal(null);setBay(null);setDrop(null);setMapMode("outdoor");setVenueId(incoming[0].id);setTarget(incoming[0].nodes.find(n=>n.kind==='platform')?.id||'');setBlocked([]);setSource('Imported JSON');setNote('Session-only import. Export your data to keep changes.');setMessage(`Imported ${incoming.length} venue(s).`);setLoadError('');}catch(error){setMessage(error.message);}finally{e.target.value='';}};
   const exportVenue=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(venue,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=`${venue.id}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
-  const matchCheckpoint=()=>{if(!route)return;const id=checkpoint.trim().replace(/^movo:/,'');const index=route.indoor.nodes.findIndex(n=>n.id===id||n.checkpoint===id);if(index<0){setMessage('This checkpoint is not on your current route. Check the code or plan a new journey.');return;}setRunning(false);manualMode(true);setStage(index===route.indoor.nodes.length-1?'arrived':'indoor');setStep(index);show("compact");setMapMode('indoor');setFloor('all');setMessage('Position updated from your checkpoint.');};
+  const matchCheckpoint=()=>{if(!route)return;const id=checkpoint.trim().replace(/^movo:/,'');const index=route.indoor.nodes.findIndex(n=>n.id===id||n.checkpoint===id);if(index<0){setMessage('This checkpoint is not on your current route. Check the code or plan a new journey.');return;}startView();setRunning(false);manualMode(true);setStage(index===route.indoor.nodes.length-1?'arrived':'indoor');setStep(index);show("compact");setMapMode('indoor');setFloor('all');setMessage('Position updated from your checkpoint.');};
   function clearTrip(){
     reset();setPicking(false);setDrop(null);setVenueId(null);setTarget('');setBay(null);setOriginal(null)
     setBlocked([]);setCheckpoint('');setMapMode('outdoor');setView3d(false);setTab('route')
@@ -212,10 +213,12 @@ export default function App(){
   const add=(title,close)=>layers.push({title,close})
   if(!browsing)add('Back to map',clearTrip)
   if(original)add('Back to selected drop-off',()=>chooseDrop(original))
-  if(live.active||manual||stage!=='ready'){
-    add('Back to route preview',()=>{
-      live.stop();reset();setSensor(false);setMapMode('outdoor');setMessage('');show('compact')
-    })
+  const guiding=live.active||manual||stage!=='ready'
+  function endGuidance(){
+    live.stop();reset();setSensor(false);setMapMode('outdoor');setView3d(false);setMessage('');show('compact')
+  }
+  if(guiding){
+    add('Back to route preview',endGuidance)
   }else{
     if(mapMode==='indoor')add('Back to outdoor map',()=>setMapMode('outdoor'))
     if(view3d)add('Back to 2D map',()=>setView3d(false))
@@ -227,7 +230,7 @@ export default function App(){
   if(picking)add('Cancel map selection',cancelPin)
   if(modal)add('Close dialog',()=>setModal(''))
   const back=useMapBack(layers)
-  return <div className={`app maps panel-${panel} ${live.active?"navigating":""} ${contrast?'high-contrast':''} ${large?'large-text':''}`}>
+  return <div className={`app maps panel-${panel} ${guiding?"navigating":""} ${contrast?'high-contrast':''} ${large?'large-text':''}`}>
     <a className="skip-link" href="#map" onClick={()=>show("plan")}>Skip to journey planner</a>
     <header className="topbar"><button className="map-back" aria-label="Back" title={layers.at(-1)?.title||"Back to home"} onClick={back}><ArrowLeft size={22}/></button><a href="#" className="brand" aria-label="MOVO home"><span className="brand-mark"><Route size={25}/></span><span>movo<span className="brand-dot">.</span></span></a><nav aria-label="Main navigation"><button disabled={live.active} className="nav-active" onClick={()=>show('plan')}>{t.plan}</button><button disabled={live.active} onClick={()=>setModal('data')}>{t.data}</button><button onClick={()=>setModal('about')}>How it works</button></nav><div className="header-actions"><div className="language-select"><Globe2 size={17}/><select aria-label="Interface language" value={language} onChange={e=>setLanguage(e.target.value)}><option value="en">English</option><option value="hi">हिन्दी</option><option value="bn">বাংলা</option></select><ChevronDown size={13}/></div><button className="accessibility-button" aria-label={t.settings} onClick={()=>setModal('accessibility')}><Settings2 size={17}/><span>{t.settings}</span></button><span className="avatar" aria-label="Guest user">M</span></div></header>
     <nav className="mobile-nav" aria-label="Mobile navigation"><button aria-label={t.data} disabled={live.active} onClick={()=>setModal('data')}><Database size={16}/>{t.data}</button><button aria-label="How it works" onClick={()=>setModal('about')}><CircleHelp size={16}/>How it works</button></nav>
@@ -250,14 +253,26 @@ export default function App(){
           <div className="planner-footer"><Leaf size={19}/><div><strong>A smoother way to get there.</strong><p>The right entrance makes all the difference.</p></div></div>
         </aside>}
         <section className="journey-panel" ref={routeSection} aria-label="Journey result">
-          <div className="map-card card"><div className={`map-toolbar ${hideTools?'tools-folded':''}`}><button className="toggle-tools" aria-expanded={!hideTools} aria-label={hideTools?'Expand map controls':'Collapse map controls'} onClick={()=>setHideTools(v=>!v)}>{hideTools?<Layers size={19}/>:<ChevronDown size={18}/>}</button><div className="segmented"><button className={mapMode==='outdoor'?'active':''} onClick={()=>{setMapMode('outdoor')}}><CarFront size={16}/>{t.outdoor}</button><button className={mapMode==='indoor'?'active':''} disabled={live.active||roadOnly} onClick={()=>{setPicking(false);setMapMode('indoor')}}><Building2 size={16}/>{t.indoor}</button></div><div className="map-tools">{mapMode==='indoor'&&<><select aria-label="Displayed floor" className="floor-select" disabled={view3d&&stage==='indoor'} value={floor} onChange={e=>setFloor(e.target.value)}><option value="all">All levels</option>{[...new Set(venue.nodes.map(n=>n.level))].sort((a,b)=>b-a).map(l=><option key={l} value={l}>{venue.nodes.find(n=>n.level===l)?.levelName} ({l})</option>)}</select></>}{!picking&&!browsing&&<button className={`view-toggle ${view3d?'active':''}`} aria-pressed={view3d} onClick={()=>setView3d(v=>!v)}><Layers size={16}/>{view3d?'2D map':'3D view'}</button>}<button className="icon-button" disabled={live.active||roadOnly} aria-label="Route and elevator settings" onClick={()=>setModal('settings')}><SlidersHorizontal size={18}/></button></div></div>
+          <div className="map-card card">
+            <div className={`map-toolbar ${hideTools?'tools-folded':''}`}>
+              <button className="toggle-tools" aria-expanded={!hideTools} aria-label={hideTools?'Expand map controls':'Collapse map controls'} onClick={()=>setHideTools(v=>!v)}>{hideTools?<Layers size={19}/>:<ChevronDown size={18}/>}</button>
+              <div className="segmented">
+                <button className={mapMode==='outdoor'?'active':''} onClick={()=>{setMapMode('outdoor')}}><CarFront size={16}/>{t.outdoor}</button>
+                <button className={mapMode==='indoor'?'active':''} disabled={live.active||roadOnly} onClick={()=>{setPicking(false);setMapMode('indoor')}}><Building2 size={16}/>{t.indoor}</button>
+              </div>
+              <div className="map-tools">
+                {!guiding&&mapMode==='indoor'&&<><select aria-label="Displayed floor" className="floor-select" value={floor} onChange={e=>setFloor(e.target.value)}><option value="all">All levels</option>{[...new Set(venue.nodes.map(n=>n.level))].sort((a,b)=>b-a).map(l=><option key={l} value={l}>{venue.nodes.find(n=>n.level===l)?.levelName} ({l})</option>)}</select></>}
+                <button disabled={!!picking} className={`view-toggle ${view3d?'active':''}`} aria-pressed={view3d} onClick={()=>setView3d(v=>!v)}><Layers size={16}/>{view3d?'2D map':'3D view'}</button>
+                {!guiding&&<button className="icon-button" disabled={roadOnly} aria-label="Route and elevator settings" onClick={()=>setModal('settings')}><SlidersHorizontal size={18}/></button>}
+              </div>
+            </div>
             <div className="map-viewport">
               {mapMode==='indoor'&&view3d?<Suspense fallback={<div className="loading-state">Loading 3D venue…</div>}><Venue3D motion={stage==='indoor'?motion:null} following={stage==='indoor'} step={step} venue={venue} route={route} currentNode={currentNode} floor={floor}/></Suspense>:<JourneyMap motion={stage===mapMode?motion:null} step={step} chooseRoad={!live.active&&stage==='ready'?chooseRoad:null} dropName={dropName} tilted={view3d&&mapMode==='outdoor'} demo={stage==='outdoor'} key={`${venue.id}-${mapMode}`} venue={venue} route={route} mode={mapMode} currentNode={currentNode} floor={floor} pickup={pickup} progress={progress} gps={live.position} heading={mapMode==='indoor'&&stage==='indoor'?indoorHeading(route?.indoor.nodes||[],step):live.position?.heading??live.match?.heading} sensor={sensor} north={north} toggleNorth={()=>{if(north||!sensor&&!live.active&&!manual){enableSensor();setNorth(false)}else{setNorth(true);setSensor(false)}}} following={live.active||stage==='indoor'&&mapMode==='indoor'} onPick={p=>{if(picking==='drop-off')chooseDrop(p);else pickLocation(p)}} picking={mapMode==='outdoor'?picking:false}/>}
               {view3d&&mapMode==='indoor'&&<div className="map-bottom"><span>MBTA GTFS · 3D pathway schematic</span></div>}
             </div><div className="journey-phases"><button className={stage==='outdoor'||stage==='ready'?'current':''} onClick={()=>setMapMode('outdoor')}><span><CarFront size={16}/></span><div><strong>01 <b>{t.outdoor}</b></strong><small>Pickup to entrance</small></div></button><div className="phase-connector"/><button className={stage==='indoor'||stage==='arrived'?'current':''} onClick={()=>setMapMode('indoor')}><span><Footprints size={16}/></span><div><strong>02 <b>{t.indoor}</b></strong><small>Entrance to destination</small></div></button><span className="seamless-label"><BadgeCheck size={15}/> One connected journey</span></div>
           </div>
           <div className="sheet" hidden={panel==='plan'&&!live.active}>
-          <PanelHandle key={[panel,live.active,picking,browsing].join('-')} title={live.active?cue:manual||stage!=='ready'?currentInstruction:panel==='where'?'Where to?':panel==='origin'?'Pickup':dropName||'Where to?'}/>
+          <PanelHandle key={[panel,guiding,picking,browsing].join('-')} title={live.active?cue:manual||stage!=='ready'?currentInstruction:panel==='where'?'Where to?':panel==='origin'?'Pickup':dropName||'Where to?'}/>
           {picking?<button className="secondary" onClick={cancelPin}>Cancel map selection</button>:quick?<div className="simple-search">
             <button className="icon-button" aria-label="Close search" onClick={back}><X size={20}/></button>
             <PlaceSearch key={panel} focus origin={searchOrigin} fromGPS={!!deviceLocation} label={panel==='where'?'Drop-off':'Pickup'} venues={venues} choose={quickSelect} map={()=>pin(panel==='where'?'drop-off':'pickup')}/>
@@ -269,8 +284,8 @@ export default function App(){
             {venues.some(v=>v.id==='place-sstat')&&<button className="secondary" onClick={demo}>Try demo</button>}</div>
           </div>:live.active?<div className="turn">
             <strong aria-live="polite">{guidance?.prepare&&<small className="prepare-turn">Get ready. </small>}{guidance?.index>0&&<span className="turn-distance">{guidance.phase==='now'?'Now':'In '+formatDistance(guidance.distance)} </span>}{cue}</strong>
-            {guidance?.after&&<span className="then-turn">Then · {guidance.after}</span>}<WheelchairTag language={language} scope={roadOnly?'target':'entrance'} place={drop||route?.bay}/>
-            {live.match&&!live.off&&<p>{live.match.near?bayName:formatDistance(live.match.remaining)+' remaining'} · GPS ±{Math.round(live.position.accuracy)} m</p>}
+
+
             {route?.selectionUnavailable&&<button className="secondary" onClick={()=>{live.stop();setSensor(false);reset();setModal("bays")}}>Choose another entrance</button>}
             {route&&!route.selectionUnavailable&&live.position&&!live.off&&<button className="primary" onClick={()=>{if(roadOnly){live.stop();setStage("arrived");manualMode(true)}else enter()}}>{roadOnly?"Finish trip":"I'm at the entrance"}</button>}
             {live.issue&&<>
@@ -278,8 +293,16 @@ export default function App(){
               {route?.road.steps.length>0?<button className="secondary" onClick={()=>setModal('directions')}>View directions</button>:!pickup&&<button className="secondary" onClick={()=>{live.stop();setSensor(false);show('plan')}}>Choose pickup</button>}
             </>}
             {roadError&&<button className="secondary" onClick={retryRoad}>Retry route</button>}
-            <button className="secondary" onClick={()=>{live.stop();setSensor(false);reset()}}>Stop</button>
+            <button className="secondary" onClick={endGuidance}>Stop</button>
             <button className="secondary" aria-label="Voice guidance" aria-pressed={voice} onClick={()=>{setVoice(!voice);window.speechSynthesis?.cancel()}}>{voice?<Volume2/>:<VolumeX/>}</button>
+          </div>:guiding?<div className="turn">
+            <strong aria-live="polite" className="live-instruction">{currentInstruction}</strong>
+            {!manual&&(stage==='arrived'
+              ?<button className="primary" onClick={start}><Play size={17}/>Replay demo</button>
+              :<button className="primary" onClick={()=>setRunning(r=>!r)}>{running?<Pause size={17}/>:<Play size={17}/>} {running?t.pause:t.resume}</button>)}
+            {stage!=='arrived'&&(manual||!running)&&<button className={manual?'primary':'secondary'} onClick={advance}>{t.next}</button>}
+            <button className="secondary" aria-label={t.voice} aria-pressed={voice} onClick={()=>setVoice(v=>!v)}>{voice?<Volume2/>:<VolumeX/>}</button>
+            <button className="secondary" onClick={endGuidance}>{manual?'End guidance':'End demo'}</button>
           </div>:<>
           <div className="trip-head"><div><strong>{dropName}</strong><small>{roadOnly?'Road directions only':destination?.name+' · '+t[profile]}</small></div>
           {stage==='ready'&&<button className="secondary" onClick={()=>show('plan')}>Edit trip</button>}
@@ -301,12 +324,12 @@ export default function App(){
           </div>}
           {stage==='ready'&&<div className="launch"><button className="primary" onClick={begin}><Navigation size={19}/>Start</button>{route&&<span>{Math.ceil((route.roadSeconds+route.indoor.seconds)/60)} min · {formatDistance(route.roadDistance)} drive<br/>{roadOnly?"Road only":Math.round(route.indoor.distance)+" m inside"}</span>}</div>}
           {stage==='ready'&&<small className="gps-note">Start uses live GPS and sends your position to the routing service. {route&&!route.bay.designated?'Drop-off unverified.':''}</small>}
-          {manual&&<div className="turn"><strong aria-live="polite">{currentInstruction}</strong><p>{currentNode?.levelName}</p>{stage!=='arrived'&&<button className="primary" onClick={advance}>{t.next}</button>}<button className="secondary" onClick={()=>{setVoice(!voice);window.speechSynthesis?.cancel()}}>{voice?<Volume2/>:<VolumeX/>}{t.voice}</button><button className="secondary" onClick={reset}>End guidance</button></div>}
-          <div className="trip-body" hidden={manual&&panel!=='details'}>
+
+          <div className="trip-body">
           {!pickup?<p>Choose a pickup or tap Start to use GPS.</p>:route?<>
             <div className="route-summary card"><div className="route-summary-top"><div><div className="eyebrow compact">BUILT AROUND YOUR NEEDS</div><h2>{t.route}</h2></div><span className="route-badge"><ShieldCheck size={15}/>{route.indoor.edges.some(e=>[2,4].includes(e.mode))?'Profile-matched':'Step-free graph'}</span></div><div className="route-metrics"><div><strong>{Math.max(1,Math.ceil((route.roadSeconds+route.indoor.seconds)/60))}<small> {t.minutes}</small></strong><span>{t.estimated}</span></div><div><strong>{Math.round(route.indoor.distance)}<small> m</small></strong><span>{t.distance} distance</span></div><div><strong>{route.indoor.edges.filter(e=>e.mode===5).length}<small> {t.elevators}</small></strong><span>{route.indoor.edges.some(e=>e.mode===2)?'Includes stairs':'No stairs on this route'}</span></div></div><div className="dropoff-recommendation"><span className="dropoff-icon"><MapPin size={21}/></span><div><span>{roadOnly?"DROP-OFF":bayId&&!route.selectionUnavailable?"YOUR DROP-OFF":"RECOMMENDED ENTRANCE"}</span><strong>{bayName}</strong>{!roadOnly&&<WheelchairTag place={route.bay} scope="entrance" language={language}/>}<p>{route.bay.designated?'Designated drop-off bay':'Unverified drop-off approach'} · {route.alternatives.length+1} eligible entrances compared</p></div><span className="recommendation-check"><Check size={18}/></span></div>
-              <p className="road-source-note">OSM road route · no live traffic · {Math.round(route.road.end.distance)} m unverified connection from road to selected point. Total time excludes this connection.</p><details className="driving-directions"><summary>Driving directions · {formatDistance(route.roadDistance)}</summary><ol>{route.road.steps.map((s,i)=><li key={i}>{roadInstruction(s)} <span>{formatDistance(s.distance)}</span></li>)}</ol></details><div hidden={manual} className="simulation-actions">{stage==='ready'||stage==='arrived'?<button className="primary" onClick={start}><Play size={17}/>{stage==='arrived'?'Replay demo':t.start}</button>:<><button className="primary" onClick={()=>setRunning(r=>!r)}>{running?<Pause size={17}/>:<Play size={17}/>} {running?t.pause:t.resume}</button><button className="secondary" onClick={advance}>{t.next}</button></>}<button className={`voice-button ${voice?'enabled':''}`} aria-pressed={voice} aria-label={t.voice} onClick={()=>{setVoice(v=>!v);if(voice)window.speechSynthesis?.cancel();}}>{voice?<Volume2 size={19}/>:<VolumeX size={19}/>}<span>{t.voice}</span></button>{stage!=='ready'&&<button className="icon-button" aria-label={t.reset} onClick={reset}><RotateCcw size={18}/></button>}</div>
-              {!manual&&stage!=='ready'&&<div className={`live-instruction ${stage==='arrived'?'arrived':''}`} aria-live="polite"><Navigation size={22}/><div><strong>{currentInstruction}</strong><span>{stage==='outdoor'?`${Math.round(progress*100)}% of simulated drive`:stage==='arrived'?dropName:`Checkpoint ${step+1} / ${route.indoor.nodes.length} · ${currentNode?.levelName}`}</span></div></div>}
+              <p className="road-source-note">OSM road route · no live traffic · {Math.round(route.road.end.distance)} m unverified connection from road to selected point. Total time excludes this connection.</p><details className="driving-directions"><summary>Driving directions · {formatDistance(route.roadDistance)}</summary><ol>{route.road.steps.map((s,i)=><li key={i}>{roadInstruction(s)} <span>{formatDistance(s.distance)}</span></li>)}</ol></details><div className="simulation-actions"><button className="primary" onClick={start}><Play size={17}/>{t.start}</button><button className={`voice-button ${voice?'enabled':''}`} aria-pressed={voice} aria-label={t.voice} onClick={()=>{setVoice(v=>!v);if(voice)window.speechSynthesis?.cancel();}}>{voice?<Volume2 size={19}/>:<VolumeX size={19}/>}<span>{t.voice}</span></button></div>
+
             </div>
             {!roadOnly&&<div className="details-card card">
               <TripSections key={venue.id} tab={tab} setTab={setTab} labels={[t.details,'Compare entrances','Checkpoints']}>

@@ -12,7 +12,6 @@ test('GPS and speech advance through consecutive road turns',async({page})=>{
   window.speechSynthesis.speak=u=>window.spoken.push(u.text)
  })
  await page.goto('/#map');await page.getByRole('button',{name:'Try demo'}).click()
- await page.getByText("3D view",{exact:true}).click()
  await page.getByRole('button',{name:'Start',exact:true}).click()
  await page.waitForFunction(()=>!!window.move)
  async function check(lat,lon,expected){
@@ -21,6 +20,7 @@ test('GPS and speech advance through consecutive road turns',async({page})=>{
   await expect.poll(()=>page.evaluate(()=>window.spoken.at(-1))).toContain(expected)
  }
  await check(42,-71,'Turn right onto Second')
+ await expect(page.locator('.turn')).not.toContainText('Third')
  await expect(page.locator('.road-3d .road-plane')).toBeVisible()
  await expect(page.locator('.navigation-arrow svg')).toBeVisible()
  await check(42.0005,-71,'Get ready. In ')

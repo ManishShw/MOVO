@@ -8,6 +8,8 @@ test('demo moves between ticks and pauses without jumping',async({page})=>{
  await page.goto('/#map')
  await page.getByText('Try demo').click()
  await page.getByRole('button',{name:'Start demo journey',exact:true}).click()
+ await expect(page.locator('.road-3d')).toBeVisible()
+ await page.getByText('2D map',{exact:true}).click()
  const arrow=page.locator('.navigation-arrow')
  await expect(arrow).toBeVisible()
  await page.waitForTimeout(1700)
