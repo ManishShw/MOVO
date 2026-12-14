@@ -27,6 +27,18 @@
 .maps .topbar{left:16px;top:16px;height:62px;padding:0 16px;gap:12px}
 .maps .brand{font-size:1.65rem}
 .maps .topbar nav{display:none}
+.maps .map-back{height:42px;width:42px;flex:none;border-radius:50%;display:grid;place-items:center;background:#edf6f0;color:#103f34}
+.maps .map-back:hover{background:#dceee3}
+.saved-preferences{margin-top:20px;border-top:1px solid #d7e4dd;padding-top:16px}
+.saved-preferences small{display:block;margin-top:8px}
+@media(max-width:800px){
+ .maps .topbar .brand-mark{display:none}
+ .maps .topbar .brand{margin-right:auto}
+ .maps .topbar{gap:6px;padding-left:4px}
+}
+@media(max-width:355px){
+ .maps .topbar .brand{display:none}
+}
 .maps .mobile-nav{display:flex;position:absolute;top:16px;right:16px;background:white;z-index:5;border-radius:16px;padding:10px;gap:12px}
 .maps .mobile-nav button{padding:8px;font-size:.875rem}
 .maps .map-viewport{position:absolute;inset:0;height:100%;border:0}

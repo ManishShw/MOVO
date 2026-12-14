@@ -1,11 +1,13 @@
 import PanelHandle,{DetailsButton,TripSections} from './components/PanelHandle'
 import WheelchairTag from './components/WheelchairTag'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { Accessibility, Search, ArrowUpRight, AudioLines, BadgeCheck, Building2, CarFront, Check, ChevronDown, CircleHelp, Compass, Database, Download, Eye, Footprints, Globe2, Layers, Leaf, MapPin, Navigation, Pause, PersonStanding, Play, RotateCcw, Route, Settings2, ShieldCheck, SlidersHorizontal, TrainFront, Upload, Users, Volume2, VolumeX, X } from 'lucide-react';
+import { Accessibility, Search, ArrowLeft, ArrowUpRight, AudioLines, BadgeCheck, Building2, CarFront, Check, ChevronDown, CircleHelp, Compass, Database, Download, Eye, Footprints, Globe2, Layers, Leaf, MapPin, Navigation, Pause, PersonStanding, Play, RotateCcw, Route, Settings2, ShieldCheck, SlidersHorizontal, TrainFront, Upload, Users, Volume2, VolumeX, X } from 'lucide-react';
 import { loadVenues } from './lib/data';
 import { instruction, validateVenue } from './lib/routing';
 import { strings } from './lib/i18n';
 import {usePlaceName} from './lib/usePlaceName'
+import {usePreferences} from './lib/preferences'
+import {useMapBack} from './lib/useMapBack'
 import {useLive} from './lib/live';
 import {demoClock} from './lib/demo'
 import PlaceSearch,{nearby} from './components/PlaceSearch'
@@ -25,9 +27,20 @@ function Modal({title,onClose,children}) {
   return <dialog ref={ref} className="modal" onCancel={onClose} onClick={e=>{if(e.target===ref.current)onClose();}}><header><h2>{title}</h2><button className="icon-button" aria-label="Close dialog" onClick={onClose}><X/></button></header>{children}</dialog>;
 }
 export default function App(){
-  const [venues,setVenues]=useState([]),[venueId,setVenueId]=useState(null),[target,setTarget]=useState(''),[profile,setProfile]=useState('wheelchair'),[language,setLanguage]=useState('en');
-  const [source,setSource]=useState('Loading data'),[note,setNote]=useState(''),[loadError,setLoadError]=useState(''),[modal,setModal]=useState(''),[contrast,setContrast]=useState(false),[large,setLarge]=useState(false),[voice,setVoice]=useState(true),[escort,setEscort]=useState(false);
-  const [strict,setStrict]=useState(false),[designatedOnly,setDesignatedOnly]=useState(false),[maxWalk,setMaxWalk]=useState(500),[blocked,setBlocked]=useState([]);
+  const {values,change,persistent,restore}=usePreferences()
+  const {language,contrast,large,voice,profile,escort,maxWalk,strict,designatedOnly}=values
+  const setLanguage=change('language')
+  const setContrast=change('contrast')
+  const setLarge=change('large')
+  const setVoice=change('voice')
+  const setProfile=change('profile')
+  const setEscort=change('escort')
+  const setMaxWalk=change('maxWalk')
+  const setStrict=change('strict')
+  const setDesignatedOnly=change('designatedOnly')
+  const [venues,setVenues]=useState([]),[venueId,setVenueId]=useState(null),[target,setTarget]=useState('');
+  const [source,setSource]=useState('Loading data'),[note,setNote]=useState(''),[loadError,setLoadError]=useState(''),[modal,setModal]=useState('');
+  const [blocked,setBlocked]=useState([]);
   const [mapMode,setMapMode]=useState('outdoor'),[view3d,setView3d]=useState(false),[floor,setFloor]=useState('all'),[stage,setStage]=useState('ready'),[running,setRunning]=useState(false),[progress,setProgress]=useState(0),[step,setStep]=useState(0),[checkpoint,setCheckpoint]=useState(''),[message,setMessage]=useState(''),[tab,setTab]=useState('route');
   const t=strings[language], fileInput=useRef(null), routeSection=useRef(null);
   const reload=()=>{setLoadError('');loadVenues().then(data=>{setVenues(data.venues);setSource(data.source);setNote(data.note||'');}).catch(e=>setLoadError(e.message));};
@@ -65,7 +78,9 @@ export default function App(){
     if(point.id){changeVenue(point.id);return}
     setDrop(point)
   }
-  function pin(kind){if(kind==='pickup'){gpsRequest.current++;setLocating(false)}reset();setPicking(kind);show('compact');setMapMode('outdoor');setView3d(false)}
+  const beforePin=useRef('compact'),beforeDemo=useRef(null)
+  function cancelPin(){setPicking(false);show(beforePin.current)}
+  function pin(kind){beforePin.current=panel;if(kind==='pickup'){gpsRequest.current++;setLocating(false)}reset();setPicking(kind);show('compact');setMapMode('outdoor');setView3d(false)}
   const live=useLive(route,pickLocation)
   const quick=panel==='where'||panel==='origin'
   function quickSelect(point){
@@ -117,6 +132,7 @@ export default function App(){
     return()=>{clearTimeout(timer);gpsRequest.current++}
   },[])
   function demo(){
+    beforeDemo.current=pickup
     pickLocation({lat:42.3601,lon:-71.082,name:'Example pickup · Boston',example:true})
     changeVenue('place-sstat');setTarget('70079');show('compact')
   }
@@ -186,9 +202,34 @@ export default function App(){
   const importFile=async e=>{const file=e.target.files?.[0];if(!file)return;try{if(file.size>10*1024*1024)throw new Error('Choose a JSON file under 10 MB.');const json=JSON.parse(await file.text()),incoming=(Array.isArray(json)?json:[json]).map(validateVenue);if(!incoming.length)throw new Error('The file has no venues.');if(new Set(incoming.map(v=>v.id)).size!==incoming.length)throw new Error('Duplicate venue IDs in the import.');setVenues(old=>[...old.filter(v=>!incoming.some(n=>n.id===v.id)),...incoming]);setOriginal(null);setBay(null);setDrop(null);setMapMode("outdoor");setVenueId(incoming[0].id);setTarget(incoming[0].nodes.find(n=>n.kind==='platform')?.id||'');setBlocked([]);setSource('Imported JSON');setNote('Session-only import. Export your data to keep changes.');setMessage(`Imported ${incoming.length} venue(s).`);setLoadError('');}catch(error){setMessage(error.message);}finally{e.target.value='';}};
   const exportVenue=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(venue,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=`${venue.id}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
   const matchCheckpoint=()=>{if(!route)return;const id=checkpoint.trim().replace(/^movo:/,'');const index=route.indoor.nodes.findIndex(n=>n.id===id||n.checkpoint===id);if(index<0){setMessage('This checkpoint is not on your current route. Check the code or plan a new journey.');return;}setRunning(false);manualMode(true);setStage(index===route.indoor.nodes.length-1?'arrived':'indoor');setStep(index);show("compact");setMapMode('indoor');setFloor('all');setMessage('Position updated from your checkpoint.');};
+  function clearTrip(){
+    reset();setPicking(false);setDrop(null);setVenueId(null);setTarget('');setBay(null);setOriginal(null)
+    setBlocked([]);setCheckpoint('');setMapMode('outdoor');setView3d(false);setTab('route')
+    show('compact');setMessage('')
+    if(pickup?.example)setPickupPlace(beforeDemo.current||(deviceLocation?{...deviceLocation,device:true}:null))
+  }
+  const layers=[]
+  const add=(title,close)=>layers.push({title,close})
+  if(!browsing)add('Back to map',clearTrip)
+  if(original)add('Back to selected drop-off',()=>chooseDrop(original))
+  if(live.active||manual||stage!=='ready'){
+    add('Back to route preview',()=>{
+      live.stop();reset();setSensor(false);setMapMode('outdoor');setMessage('');show('compact')
+    })
+  }else{
+    if(mapMode==='indoor')add('Back to outdoor map',()=>setMapMode('outdoor'))
+    if(view3d)add('Back to 2D map',()=>setView3d(false))
+  }
+  const parent=picking?beforePin.current:panel
+  if(parent==='where'||parent==='origin'&&browsing)add('Back to map',()=>show('compact'))
+  if(parent==='origin')add('Back to '+(browsing?'destination search':'trip'),()=>show(browsing?'where':'compact'))
+  if(parent==='plan'||parent==='details')add('Back to trip',()=>show('compact'))
+  if(picking)add('Cancel map selection',cancelPin)
+  if(modal)add('Close dialog',()=>setModal(''))
+  const back=useMapBack(layers)
   return <div className={`app maps panel-${panel} ${live.active?"navigating":""} ${contrast?'high-contrast':''} ${large?'large-text':''}`}>
     <a className="skip-link" href="#map" onClick={()=>show("plan")}>Skip to journey planner</a>
-    <header className="topbar"><a href="#" className="brand" aria-label="MOVO home"><span className="brand-mark"><Route size={25}/></span><span>movo<span className="brand-dot">.</span></span></a><nav aria-label="Main navigation"><button disabled={live.active} className="nav-active" onClick={()=>show('plan')}>{t.plan}</button><button disabled={live.active} onClick={()=>setModal('data')}>{t.data}</button><button onClick={()=>setModal('about')}>How it works</button></nav><div className="header-actions"><div className="language-select"><Globe2 size={17}/><select aria-label="Interface language" value={language} onChange={e=>setLanguage(e.target.value)}><option value="en">English</option><option value="hi">हिन्दी</option><option value="bn">বাংলা</option></select><ChevronDown size={13}/></div><button className="accessibility-button" aria-label={t.settings} onClick={()=>setModal('accessibility')}><Settings2 size={17}/><span>{t.settings}</span></button><span className="avatar" aria-label="Guest user">M</span></div></header>
+    <header className="topbar"><button className="map-back" aria-label="Back" title={layers.at(-1)?.title||"Back to home"} onClick={back}><ArrowLeft size={22}/></button><a href="#" className="brand" aria-label="MOVO home"><span className="brand-mark"><Route size={25}/></span><span>movo<span className="brand-dot">.</span></span></a><nav aria-label="Main navigation"><button disabled={live.active} className="nav-active" onClick={()=>show('plan')}>{t.plan}</button><button disabled={live.active} onClick={()=>setModal('data')}>{t.data}</button><button onClick={()=>setModal('about')}>How it works</button></nav><div className="header-actions"><div className="language-select"><Globe2 size={17}/><select aria-label="Interface language" value={language} onChange={e=>setLanguage(e.target.value)}><option value="en">English</option><option value="hi">हिन्दी</option><option value="bn">বাংলা</option></select><ChevronDown size={13}/></div><button className="accessibility-button" aria-label={t.settings} onClick={()=>setModal('accessibility')}><Settings2 size={17}/><span>{t.settings}</span></button><span className="avatar" aria-label="Guest user">M</span></div></header>
     <nav className="mobile-nav" aria-label="Mobile navigation"><button aria-label={t.data} disabled={live.active} onClick={()=>setModal('data')}><Database size={16}/>{t.data}</button><button aria-label="How it works" onClick={()=>setModal('about')}><CircleHelp size={16}/>How it works</button></nav>
     <main>
       <section className="intro"><div><div className="eyebrow"><span/>{t.eyebrow}</div><h1>{t.title}</h1><p>{t.subtitle}</p></div><div className="prototype-tag"><span className="pulse-dot"/> INTERACTIVE PROTOTYPE <span className="tag-divider"/> MBTA network</div></section>
@@ -217,8 +258,8 @@ export default function App(){
           </div>
           <div className="sheet" hidden={panel==='plan'&&!live.active}>
           <PanelHandle key={[panel,live.active,picking,browsing].join('-')} title={live.active?cue:manual||stage!=='ready'?currentInstruction:panel==='where'?'Where to?':panel==='origin'?'Pickup':dropName||'Where to?'}/>
-          {picking?<button className="secondary" onClick={()=>setPicking(false)}>Cancel map selection</button>:quick?<div className="simple-search">
-            <button className="icon-button" aria-label="Close search" onClick={()=>show('compact')}><X size={20}/></button>
+          {picking?<button className="secondary" onClick={cancelPin}>Cancel map selection</button>:quick?<div className="simple-search">
+            <button className="icon-button" aria-label="Close search" onClick={back}><X size={20}/></button>
             <PlaceSearch key={panel} focus origin={searchOrigin} fromGPS={!!deviceLocation} label={panel==='where'?'Drop-off':'Pickup'} venues={venues} choose={quickSelect} map={()=>pin(panel==='where'?'drop-off':'pickup')}/>
             {panel==='where'?<button className="quick-edit" onClick={()=>show('origin')}><Navigation size={16}/><span>{pickupName||'Choose pickup'}</span></button>:<button className="secondary" onClick={()=>{locate();show(browsing?'where':'compact')}}>Use my location</button>}
           </div>:browsing?<div className="browse-trip">
@@ -292,7 +333,14 @@ export default function App(){
       {original&&<button className="secondary" onClick={()=>{chooseDrop(original);setModal('')}}>Keep original drop-off</button>}
       {roadLoading?<p role="status">Checking accessible entrances…</p>:route?<Dropoffs language={language} route={route} preferred={bayId} choose={selectBay}/>:<p role="status">{roadError||'No entrance meets your current route settings.'}</p>}
     </div></Modal>}
-    {modal==='accessibility'&&<Modal title={t.settings} onClose={()=>setModal('')}><div className="modal-body"><label className="setting-row"><span><strong>High contrast</strong><small>Stronger text, borders, and focus indicators</small></span><input type="checkbox" checked={contrast} onChange={e=>setContrast(e.target.checked)}/></label><label className="setting-row"><span><strong>Large text</strong><small>Increase interface text size</small></span><input type="checkbox" checked={large} onChange={e=>setLarge(e.target.checked)}/></label><label className="setting-row"><span><strong>{t.voice}</strong><small>Uses voices installed in your browser</small></span><input type="checkbox" checked={voice} onChange={e=>{setVoice(e.target.checked);if(!e.target.checked)window.speechSynthesis?.cancel();}}/></label><p>Primary controls and navigation instructions are translated. Place names and source data retain their original language.</p><button className="secondary" onClick={()=>speak(language==='hi'?'आपकी यात्रा के लिए आवाज़ में निर्देश तैयार हैं।':language==='bn'?'আপনার যাত্রার কণ্ঠ নির্দেশনা প্রস্তুত।':'Voice guidance is ready for your journey.')}><AudioLines size={18}/> Test voice</button></div></Modal>}
+    {modal==='accessibility'&&<Modal title={t.settings} onClose={()=>setModal('')}><div className="modal-body"><label className="setting-row"><span><strong>High contrast</strong><small>Stronger text, borders, and focus indicators</small></span><input type="checkbox" checked={contrast} onChange={e=>setContrast(e.target.checked)}/></label><label className="setting-row"><span><strong>Large text</strong><small>Increase interface text size</small></span><input type="checkbox" checked={large} onChange={e=>setLarge(e.target.checked)}/></label><label className="setting-row"><span><strong>{t.voice}</strong><small>Uses voices installed in your browser</small></span><input type="checkbox" checked={voice} onChange={e=>{setVoice(e.target.checked);if(!e.target.checked)window.speechSynthesis?.cancel();}}/></label><p>Primary controls and navigation instructions are translated. Place names and source data retain their original language.</p><button className="secondary" onClick={()=>speak(language==='hi'?'आपकी यात्रा के लिए आवाज़ में निर्देश तैयार हैं।':language==='bn'?'আপনার যাত্রার কণ্ঠ নির্দেশনা প্রস্তুত।':'Voice guidance is ready for your journey.')}><AudioLines size={18}/> Test voice</button>
+      <section className="saved-preferences">
+        <h3>Saved preferences</h3>
+        <p>{persistent?'This browser remembers your language, display, voice, mobility and routing choices on this device.':'Browser storage is unavailable. Changes may be lost when you leave.'}</p>
+        <button className="secondary" disabled={live.active||stage!=='ready'} onClick={restore}><RotateCcw size={16}/>Reset saved preferences</button>
+        {(live.active||stage!=='ready')&&<small>End guidance to reset preferences.</small>}
+      </section>
+    </div></Modal>}
     {modal==='settings'&&<Modal title="Route preferences & simulation" onClose={()=>setModal('')}><div className="modal-body"><label className="setting-row"><span><strong>Verified accessibility only</strong><small>Step-free profiles require known width, slope and open status. The supplied GTFS may have no fully verified route.</small></span><input type="checkbox" checked={strict} onChange={e=>setStrict(e.target.checked)}/></label><label className="setting-row"><span><strong>Designated drop-off bays only</strong><small>Exclude entrance-based demo candidates.</small></span><input type="checkbox" checked={designatedOnly} onChange={e=>setDesignatedOnly(e.target.checked)}/></label><h3>Simulate an elevator outage</h3><p>Blocking a facility recalculates the route and resets the demo. These toggles do not report real outages.</p><div className="elevator-list">{elevators.map(l=><label className="checkbox-row" key={l.id}><input type="checkbox" checked={blocked.includes(l.id)} onChange={e=>setBlocked(old=>e.target.checked?[...old,l.id]:old.filter(id=>id!==l.id))}/><Layers size={16}/>{l.name} unavailable</label>)}</div>{!elevators.length&&<p>No elevator pathways are included for this venue.</p>}<button className="secondary" onClick={()=>{setStrict(false);setDesignatedOnly(false);setBlocked([]);}}>Restore demo defaults</button></div></Modal>}
     {modal==='data'&&<Modal title="Your venue network" onClose={()=>setModal('')}><div className="modal-body"><p>Real indoor connectivity from your MBTA archive. Add another station, hospital, or mall using the same versioned graph format.</p><div className="data-stats"><div><strong>{venues.length}</strong><span>venues</span></div><div><strong>{venues.reduce((s,v)=>s+v.nodes.length,0)}</strong><span>nodes</span></div><div><strong>{venues.reduce((s,v)=>s+v.edges.length,0)}</strong><span>pathways</span></div></div><div className="venue-list">{venues.map(v=><div key={v.id}><Building2 size={20}/><div><strong>{v.name}</strong><small>{v.nodes.length} nodes · {new Set(v.nodes.map(n=>n.level)).size} levels · {v.edges.length} pathways</small></div><Check size={16}/></div>)}</div><div className="modal-actions"><button className="primary" onClick={()=>fileInput.current.click()}><Upload size={17}/> Import venue JSON</button><button className="secondary" disabled={roadOnly} onClick={exportVenue}><Download size={17}/> Export current venue</button></div><p>Imports are validated and kept for this session. PostgreSQL/Supabase storage is supported through the included schema and server importer. Current source: <strong>{source}</strong>.</p>{note&&<p>{note}</p>}<p className="source-version">{venue?.source?.version}</p></div></Modal>}
     {modal==='about'&&<Modal title="One journey. The right entrance." onClose={()=>setModal('')}><div className="modal-body how-it-works"><div><CarFront/><h3>Start with your indoor destination</h3><p>MOVO compares entrance candidates by OSM-based driving time and mobility-weighted indoor travel, instead of sending everyone to the same pin.</p></div><div><Accessibility/><h3>Find a path that fits</h3><p>Wheelchair and limited-walking profiles exclude stairs and escalators. Known widths, slopes, direction restrictions, closed facilities, and walking limits are respected.</p></div><div><Compass/><h3>Continue inside</h3><p>Explore the imported pathways in 2D or 3D, follow landmark instructions, and confirm your position at a checkpoint. The demo automatically transitions at the entrance.</p></div><p>This is a planning prototype. Outdoor maps and driving routes use OpenStreetMap and OSRM. The animation is simulated, and curbside stopping and indoor accessibility still require verification. Start follows outdoor GPS while the page is open. Confirm the entrance to continue manually indoors. The venue geometry is a pathway schematic. BLE, Wi-Fi localization, live facility feeds, and assistance booking are not connected.</p></div></Modal>}
