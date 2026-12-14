@@ -164,15 +164,20 @@
  .maps .sheet{padding-top:0;scroll-padding-top:48px}
  .maps .panel-handle{position:sticky;top:0;z-index:8;background:white;display:flex;align-items:center;min-height:44px;justify-content:space-between;color:#144b3b}
  .maps .panel-grip,.maps .resize-panel,.maps .toggle-tools{display:flex;min-height:44px;min-width:44px;justify-content:center;align-items:center;background:transparent;color:inherit;padding:0}
- .maps .panel-grip{touch-action:none;user-select:none;flex:1;min-width:0;justify-content:flex-start;gap:10px;padding-left:7px}
+ .maps .panel-grip{touch-action:none;user-select:none;flex:1;min-width:0;justify-content:flex-start;gap:10px;padding-left:7px;cursor:grab}
+ .maps .panel-grip:active{cursor:grabbing}
+ .maps .panel-grip:active i{background:#17664f}
  .maps .panel-grip svg{flex:none}
  .maps .panel-grip i{position:absolute;left:50%;transform:translateX(-50%);border-radius:10px;width:48px;height:5px;background:#94afa4}
  .maps .panel-grip span{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .maps .planner .panel-handle{padding-inline:14px}
  .maps .planner .card-heading{top:44px;padding:8px 16px}
- .maps .panel-handle[data-size=folded]~*{display:none!important}
- .maps :is(.sheet,.planner):has(>.panel-handle[data-size=folded]){padding-bottom:env(safe-area-inset-bottom);overflow:hidden}
- .maps :is(.sheet,.planner):has(>.panel-handle[data-size=tall]){max-height:82dvh}
+ .maps .panel-handle[data-size=folded]:not([data-moving])~*{display:none!important}
+ .maps :is(.sheet,.planner):has(>.panel-handle[data-size=folded]){height:calc(44px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);overflow:hidden}
+ .maps :is(.sheet,.planner):has(>.panel-handle[data-size=tall]){max-height:min(82dvh,100dvh - 68px)}
+ .maps :is(.sheet,.planner):has(>.panel-handle[data-moving]){height:var(--drag-height,auto);max-height:min(82dvh,100dvh - 68px);overflow:hidden}
+ .maps .panel-handle[data-moving] .panel-grip span{display:none}
+ .maps .panel-handle[data-size=folded]:not([data-moving]) i{display:none}
  .maps .map-toolbar .toggle-tools{min-width:36px;min-height:40px;color:#19543e}
  .maps .map-toolbar{justify-content:flex-start}
  .maps .map-toolbar .segmented button{padding:8px 6px;min-height:36px}

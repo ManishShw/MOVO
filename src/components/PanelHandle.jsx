@@ -48,46 +48,138 @@ export function TripSections({tab,setTab,labels,children}){
 
 export default function PanelHandle({title}){
  const [size,resize]=useState('normal')
- const bar=useRef(null),saved=useRef({height:'normal',scroll:0})
- function setSize(value){
-  if(value==='folded'&&size!=='folded'){
-   saved.current={height:size,scroll:bar.current.parentElement.scrollTop}
-  }
-  resize(value)
- }
+ const bar=useRef(null),drag=useRef(null),animation=useRef(null)
+ const saved=useRef({height:'normal',scroll:0}),swiped=useRef(false)
+ const folded=size==='folded',tall=size==='tall'
  useLayoutEffect(()=>{
-  if(size!=='folded'&&saved.current.scroll){
+  if(!folded&&saved.current.scroll){
    bar.current.parentElement.scrollTop=saved.current.scroll
    saved.current.scroll=0
   }
- },[size])
- const start=useRef(null),swiped=useRef(false)
- const folded=size==='folded',tall=size==='tall'
+ },[folded])
+ useLayoutEffect(()=>{
+  const handle=bar.current,sheet=handle.parentElement
+  const desktop=matchMedia('(min-width:801px)')
+  function clear(){
+   animation.current?.cancel()
+   animation.current=null
+   drag.current=null
+   delete handle.dataset.moving
+   sheet.style.removeProperty('--drag-height')
+  }
+  desktop.addEventListener('change',clear)
+  return()=>{desktop.removeEventListener('change',clear);clear()}
+ },[])
+
+ // Read the actual content-limited stops, including the device safe area.
+ function stops(){
+  const handle=bar.current,sheet=handle.parentElement
+  const scroll=sheet.scrollTop
+  const heights={}
+  for(const stop of ['folded','normal','tall']){
+   handle.dataset.size=stop
+   heights[stop]=sheet.getBoundingClientRect().height
+  }
+  handle.dataset.size=size
+  sheet.scrollTop=scroll
+  return heights
+ }
+ function snap(target){
+  const handle=bar.current,sheet=handle.parentElement
+  const from=sheet.getBoundingClientRect().height
+  const scroll=drag.current?.scroll??sheet.scrollTop
+  const heights=drag.current?.heights
+  drag.current=null
+  animation.current?.cancel()
+  animation.current=null
+  delete handle.dataset.moving
+  sheet.style.removeProperty('--drag-height')
+  const to=(heights??stops())[target]
+  if(target==='folded'&&!folded)saved.current={height:size,scroll}
+  const restore=folded?saved.current.scroll:scroll
+  function finish(){
+   delete handle.dataset.moving
+   sheet.style.removeProperty('--drag-height')
+   resize(target)
+   if(target!=='folded')sheet.scrollTop=restore
+  }
+  if(Math.abs(from-to)<2||matchMedia('(prefers-reduced-motion: reduce)').matches){
+   finish()
+   return
+  }
+  handle.dataset.moving=''
+  sheet.style.setProperty('--drag-height',to+'px')
+  sheet.scrollTop=restore
+  const slide=sheet.animate([{height:from+'px'},{height:to+'px'}],
+   {duration:220,easing:'cubic-bezier(.2,.8,.2,1)'})
+  animation.current=slide
+  slide.onfinish=()=>{
+   if(animation.current!==slide)return
+   animation.current=null
+   finish()
+  }
+ }
  function down(e){
-  if(!e.isPrimary)return
-  start.current=e.clientY
+  if(!e.isPrimary||e.button!==0)return
+  const handle=bar.current,sheet=handle.parentElement
+  const height=sheet.getBoundingClientRect().height
+  animation.current?.cancel()
+  animation.current=null
+  delete handle.dataset.moving
+  sheet.style.removeProperty('--drag-height')
+  drag.current={id:e.pointerId,y:e.clientY,lastY:e.clientY,time:e.timeStamp,
+   velocity:0,height,scroll:sheet.scrollTop,heights:stops()}
   swiped.current=false
   e.currentTarget.setPointerCapture(e.pointerId)
  }
- function up(e){
-  if(start.current===null)return
-  const dy=e.clientY-start.current
-  start.current=null
-  if(Math.abs(dy)<25)return
+ function move(e){
+  const d=drag.current
+  if(!d||d.id!==e.pointerId)return
+  const dy=d.y-e.clientY
+  if(!swiped.current&&Math.abs(dy)<5)return
   swiped.current=true
-  setSize(dy<0?'tall':'folded')
+  const elapsed=e.timeStamp-d.time
+  if(elapsed>0)d.velocity=(d.lastY-e.clientY)/elapsed
+  d.time=e.timeStamp
+  d.lastY=e.clientY
+  const handle=bar.current,sheet=handle.parentElement
+  handle.dataset.moving=''
+  const height=Math.max(d.heights.folded,Math.min(d.heights.tall,d.height+dy))
+  sheet.style.setProperty('--drag-height',height+'px')
+  sheet.scrollTop=folded?saved.current.scroll:d.scroll
+ }
+ function up(e){
+  const d=drag.current
+  if(!d||d.id!==e.pointerId)return
+  if(!swiped.current){drag.current=null;return}
+  const velocity=e.timeStamp-d.time<90?d.velocity:0
+  const projected=d.height+d.y-d.lastY+Math.max(-240,Math.min(240,velocity*200))
+  const choices=['folded','normal','tall']
+  const distance=id=>Math.abs(d.heights[id]-projected)
+  snap(choices.reduce((a,b)=>distance(b)<distance(a)?b:a))
+ }
+ function cancel(){
+  if(drag.current)snap(size)
  }
  return <div className="panel-handle" ref={bar} data-size={size}>
   <button type="button" className="panel-grip" aria-expanded={!folded}
    aria-label={folded?'Expand panel':'Collapse panel'}
-   onPointerDown={down} onPointerUp={up} onPointerCancel={()=>{start.current=null}}
+   onPointerDown={down} onPointerMove={move} onPointerUp={up}
+   onPointerCancel={cancel} onLostPointerCapture={cancel}
+   onKeyDown={e=>{
+    if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+     e.preventDefault()
+     snap(e.key==='ArrowUp'?(folded?'normal':'tall'):(tall?'normal':'folded'))
+    }
+   }}
    onClick={e=>{
-    if(!swiped.current||!e.detail)setSize(folded?saved.current.height:'folded')
+    if(!swiped.current||!e.detail)snap(folded?saved.current.height:'folded')
     swiped.current=false
    }}>
-   {folded?<><ChevronUp size={20}/><span>{title}</span></>:<><ChevronDown size={20}/><i/></>}
+   {folded?<><ChevronUp size={20}/><span>{title}</span></>:<ChevronDown size={20}/>}
+   <i/>
   </button>
   {!folded&&<button type="button" className="resize-panel" aria-label={tall?'Restore panel height':'Expand panel height'}
-   onClick={()=>setSize(tall?'normal':'tall')}>{tall?<Minimize2 size={16}/>:<Maximize2 size={16}/>}</button>}
+   onClick={()=>snap(tall?'normal':'tall')}>{tall?<Minimize2 size={16}/>:<Maximize2 size={16}/>}</button>}
  </div>
 }

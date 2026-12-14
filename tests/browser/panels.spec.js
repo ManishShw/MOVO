@@ -22,18 +22,22 @@ test('mobile panels fold, expand and retain input',async({page})=>{
  const before=(await sheet.boundingBox()).height
  const client=await page.context().newCDPSession(page)
  const swipe=async delta=>{
+  const initial=(await sheet.boundingBox()).height
   const box=await sheet.locator('.panel-grip').boundingBox()
   const send=(type,dy)=>client.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:150,y:box.y+20+dy}]})
   await send('touchStart',0)
   for(let i=1;i<=6;i++){
    await send('touchMove',delta*i/6)
+   if(i===3)await expect.poll(async()=>(await sheet.boundingBox()).height).toBeCloseTo(initial-delta/2,0)
    await page.waitForTimeout(25)
   }
   await send('touchEnd',delta)
  }
- await swipe(80)
+ await swipe(220)
  await expect(button('Expand panel')).toBeVisible()
- await swipe(-100)
+ await swipe(-180)
+ await expect(page.locator('.sheet .panel-handle[data-size=normal]')).toBeVisible()
+ await swipe(-210)
  await client.detach()
  await expect(button('Restore panel height')).toBeVisible()
  expect((await sheet.boundingBox()).height).toBeGreaterThan(before)
@@ -46,9 +50,30 @@ test('mobile panels fold, expand and retain input',async({page})=>{
  await expect(button('Checkpoints')).toHaveAttribute('aria-expanded','true')
  await button('Compare entrances').tap()
  await expect(button('Compare entrances')).toHaveAttribute('aria-expanded','false')
+ const detailsHeight=(await sheet.boundingBox()).height
  await button('Collapse panel').tap()
  await button('Expand panel').tap()
+ await expect(button('Collapse panel')).toBeVisible()
+ expect((await sheet.boundingBox()).height).toBe(detailsHeight)
  await expect(page.getByLabel('Checkpoint code',{exact:true})).toHaveValue('sample')
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy()
  await page.screenshot({path:'test-results/panels.png'})
+})
+
+test('keyboard snapping with reduced motion preserves scrolled trip',async({page})=>{
+ await page.emulateMedia({reducedMotion:'reduce'})
+ await mockRoads(page)
+ await page.goto('/#map')
+ await page.getByText('Try demo').tap()
+ await expect(page.locator('.dropoff-recommendation')).toBeVisible()
+ const sheet=page.locator('.sheet')
+ const grip=sheet.locator('.panel-grip')
+ await grip.focus()
+ await sheet.evaluate(el=>el.scrollTop=120)
+ await page.keyboard.press('ArrowDown')
+ await expect(grip).toHaveAttribute('aria-expanded','false')
+ await page.keyboard.press('ArrowUp')
+ await expect.poll(()=>sheet.evaluate(el=>el.scrollTop)).toBe(120)
+ await page.keyboard.press('ArrowUp')
+ await expect(page.getByLabel('Restore panel height')).toBeVisible()
 })
