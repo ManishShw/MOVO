@@ -95,10 +95,16 @@ export default function JourneyMap({motion,step,chooseRoad,dropName,tilted,demo,
       nodes.slice(1).forEach((n,i)=>{if(visible(n)||visible(nodes[i]))L.polyline([coord(nodes[i]),coord(n)],{color:'#087a4c',weight:6}).addTo(group);});
       venue.nodes.filter(n=>visible(n)&&(n.kind==='entrance'||n.kind==='platform')).forEach(n=>dot(n,n.kind==='entrance'?'#176b4d':'#3c6598',`${n.name} · ${n.levelName||n.level}`,5));
     }
-    const bounds=group.getBounds();const fitKey=route?.roads||venue
+    const transfer=mode==='indoor'&&route&&!route.road&&floor==='all'?route.indoor.nodes:null
+    const bounds=transfer?L.latLngBounds(transfer.map(coord)):group.getBounds()
+    const fitKey=transfer||route?.roads||venue
+    if(transfer)dot(transfer.at(-1),'#ab421e',transfer.at(-1).name,9)
     if(!following&&!demo&&bounds.isValid()&&(fitted.current!==fitKey||!route||picking)){
       fitted.current=fitKey
-      m.fitBounds(bounds,{animate:false,paddingTopLeft:[innerWidth>800?425:32,130],paddingBottomRight:[45,innerWidth>800?70:Math.min(310,innerHeight*.43)],maxZoom:mode==='indoor'?19:16});
+      if(transfer&&innerWidth<=800){
+        const sheet=host.current.closest('.maps').querySelector('.sheet')
+        m.fitBounds(bounds,{animate:false,paddingTopLeft:[74,96],paddingBottomRight:[105,sheet.offsetHeight+42],maxZoom:21})
+      }else m.fitBounds(bounds,{animate:false,paddingTopLeft:[innerWidth>800?425:32,130],paddingBottomRight:[45,innerWidth>800?70:Math.min(310,innerHeight*.43)],maxZoom:mode==='indoor'?19:16});
     }
     return()=>group.remove();
   },[venue,route,mode,floor,pickup,dropName,following,demo,chooseRoad,picking]);

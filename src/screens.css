@@ -279,3 +279,13 @@
 
 
 
+.maps .inside-plan{display:grid;gap:10px;color:#123d31}
+.inside-plan h2{font-size:1.12rem;font-weight:700}
+.inside-plan label{display:grid;gap:3px;font-weight:600;font-size:.85rem;min-width:0}
+.inside-plan select{background:white;border:1px solid #a6c3b6;border-radius:10px;width:100%;min-width:0;height:44px;font-size:1rem;padding:6px;color:#10382b}
+.inside-points{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:6px}
+.inside-points button{grid-column:2;grid-row:1/3;padding:0;height:44px}
+.inside-actions{display:flex;gap:10px}
+.inside-actions button{flex:1;min-height:44px}
+.inside-plan [role=status]:empty{display:none}
+@media(max-width:800px){.maps.panel-compact .sheet:has(.inside-plan){max-height:65dvh}}
