@@ -22,6 +22,10 @@ npm.cmd run preview
 
 ## Included behavior
 
+Open **Venue data → Manage venues → New venue** to create a station, hospital, airport or mall. Tap the map or enter surveyed coordinates, add named points on numbered floors, then connect them in Paths. Each destination requires a path from an entrance. Supply verified width, slope (rise divided by run), direction, elevator status and bay locations where known. Saving adds the venue to search and indoor planning on this browser. Export a JSON backup before clearing site data. Local edits do not publish to other devices or change the MBTA feed.
+
+During manual indoor guidance, **Position** offers optional device tracking. Live location projects recent fixes with reported accuracy of 8 m or better onto the active segment, subject to segment length and lateral error checks. Two accurate fixes near the next landmark at least a second apart can advance guidance after an observed approach. The selected floor is assumed. Confirm level changes and arrival manually. Walking profiles can instead estimate progress from phone motion at 0.7 m per detected step. These estimates assume travel along the planned path and can drift. Use Manual if readings disagree with signs. Test actual devices at the venue before relying on the estimates.
+
 - The supplied MBTA snapshot through December 12, 2026 covers 275 stations. 98 have indoor graphs with 2,685 nodes, 9,429 internal pathways and two links between Downtown Crossing and Park Street. Search also includes the other 177 stations and 7,756 stops. Select the combined station entry in Indoor only for the connecting passage.
 - Wheelchair, limited-walking, visual-impairment, and unrestricted mobility profiles. Escort preference is recorded in-session; no assistance booking is made.
 - Drop-off candidate ranking combines OSRM road-network travel time and weighted indoor time/distance. A road travel-time matrix compares entrance approaches before requesting the winning route's full geometry and driving instructions. Destinations and profiles can select different entrances.

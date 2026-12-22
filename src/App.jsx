@@ -15,6 +15,9 @@ import {demoClock} from './lib/demo'
 import PlaceSearch,{nearby} from './components/PlaceSearch'
 import {indoorHeading,nextTurn} from './lib/live'
 import Dropoffs from './components/Dropoffs'
+import {readManaged,writeManaged} from './lib/managed'
+import {useIndoorPosition} from './lib/useIndoorPosition'
+const VenueManager=lazy(()=>import('./components/VenueManager'))
 import JourneyMap from './components/JourneyMap';
 import IndoorArrow,{arrowText,usePhone} from './components/IndoorArrow'
 import {useRoadJourney} from './lib/useRoadJourney';
@@ -41,8 +44,20 @@ export default function App(){
   const setMaxWalk=change('maxWalk')
   const setStrict=change('strict')
   const setDesignatedOnly=change('designatedOnly')
-  const [venues,setVenues]=useState([]),[venueId,setVenueId]=useState(null),[target,setTarget]=useState('');
+  const [baseVenues,setVenues]=useState([]),[venueId,setVenueId]=useState(null),[target,setTarget]=useState('');
   const [source,setSource]=useState('Loading data'),[note,setNote]=useState(''),[loadError,setLoadError]=useState(''),[modal,setModal]=useState('');
+  const [managed,setManaged]=useState(readManaged)
+  const venues=useMemo(()=>[...managed,...baseVenues.filter(v=>!managed.some(m=>m.id===v.id))],[baseVenues,managed])
+  function commitManaged(next,removed){
+    writeManaged(next)
+    setManaged(next)
+    if(removed===venueId)clearTrip()
+    else if(next.find(v=>v.id===venueId)!==managed.find(v=>v.id===venueId)){
+      reset();setTarget('');setBay(null);setBlocked([])
+      if(inside)setInsideFrom('')
+      else clearTrip()
+    }
+  }
   const [blocked,setBlocked]=useState([]);
   const [mapMode,setMapMode]=useState('outdoor'),[view3d,setView3d]=useState(false),[floor,setFloor]=useState('all'),[stage,setStage]=useState('ready'),[running,setRunning]=useState(false),[progress,setProgress]=useState(0),[step,setStep]=useState(0),[checkpoint,setCheckpoint]=useState(''),[message,setMessage]=useState(''),[tab,setTab]=useState('route');
   const t=strings[language], fileInput=useRef(null), routeSection=useRef(null);
@@ -150,7 +165,8 @@ export default function App(){
     pickLocation({lat:42.3601,lon:-71.082,name:'Example pickup · Boston',example:true})
     changeVenue('place-sstat');setTarget('70079');show('compact')
   }
-  const currentNode=route?.indoor.nodes[Math.min(step,route.indoor.nodes.length-1)];
+  const tracking=useIndoorPosition(manual&&stage==='indoor',route?.indoor,step,setStep)
+  const currentNode=tracking.point??route?.indoor.nodes[Math.min(step,route.indoor.nodes.length-1)];
   const elevators=useMemo(()=>venue?[...new Map(venue.edges.filter(e=>e.mode===5).map(e=>[e.facilityId||e.id,{id:e.facilityId||e.id,name:e.facilityId?`Elevator ${e.facilityId}`:e.name||e.id}])).values()]:[],[venue]);
   const reset=()=>{if(manual)setSensor(false);manualMode(false);setRunning(false);setStage('ready');setProgress(0);setStep(0);setFloor('all');window.speechSynthesis?.cancel();};
   useEffect(()=>{reset();setMessage('');},[venueId,target,profile,pickup,strict,designatedOnly,maxWalk,blocked]);
@@ -199,7 +215,9 @@ export default function App(){
   const canUseArrow=phone&&stage==='indoor'&&mapMode==='indoor'&&!!route?.indoor.edges[step]
   const showArrow=canUseArrow&&arrowOpen
   useEffect(()=>{if(!canUseArrow)setArrowOpen(false)},[canUseArrow])
-  const currentInstruction=stage==='arrived'?t.arrived:stage==='indoor'&&route?.indoor.edges[step]?instruction(route.indoor.edges[step],route.indoor.nodes[step+1],language):demoTurn?demoTurn.announcement:'';
+  const leg=route?.indoor.edges[step]
+  const progressEdge=tracking.fraction?{...leg,distance:Math.max(1,leg.distance*(1-tracking.fraction))}:leg
+  const currentInstruction=stage==='arrived'?t.arrived:stage==='indoor'&&route?.indoor.edges[step]?instruction(progressEdge,route.indoor.nodes[step+1],language):demoTurn?demoTurn.announcement:'';
   useEffect(()=>{if(modal==='directions'&&!live.issue)setModal('')},[live.issue,modal])
   const cue=route?.selectionUnavailable?'Your drop-off is unavailable. Choose another entrance before continuing.':(live.match?.near&&roadOnly?"Near drop-off. Confirm arrival.":"")||live.status||roadError||(live.off?'Off route. Recalculating…':live.match?.cue||'Calculating from your location…')
   const guidance=live.active&&live.match&&!live.off&&!live.match.near&&!route?.selectionUnavailable?live.match:null
@@ -210,7 +228,7 @@ export default function App(){
     if(match)u.voice=match;else if(language!=='en')setMessage('A matching language voice is not installed. Your browser will choose a fallback; written guidance remains available.');
     window.speechSynthesis.speak(u);
   };
-  const speechKey=guidance?[guidance.index,guidance.phase,guidance.cue].join('|'):live.active?cue:demoTurn?['demo',demoTurn.index,demoTurn.phase].join('|'):currentInstruction
+  const speechKey=guidance?[guidance.index,guidance.phase,guidance.cue].join('|'):live.active?cue:demoTurn?['demo',demoTurn.index,demoTurn.phase].join('|'):manual&&stage==='indoor'?'indoor-'+step:currentInstruction
   useEffect(()=>{
     if(!voice||!speechKey){window.speechSynthesis?.cancel();return}
     speak(guidance?.announcement||(live.active?cue:currentInstruction))
@@ -310,9 +328,9 @@ export default function App(){
             </div>
             }
             <div className="map-viewport">
-              {showArrow?<IndoorArrow indoor={route.indoor} step={step} motion={motion} sensor={sensor} language={language}/>:
+              {showArrow?<IndoorArrow progress={tracking.fraction} indoor={route.indoor} step={step} motion={motion} sensor={sensor} language={language}/>:
               mapMode==='indoor'&&view3d?<Suspense fallback={<div className="loading-state">Loading 3D venue…</div>}><Venue3D motion={stage==='indoor'?motion:null} following={stage==='indoor'} step={step} venue={venue} route={route} currentNode={currentNode} floor={floor}/></Suspense>:<JourneyMap motion={stage===mapMode?motion:null} step={step} chooseRoad={!live.active&&stage==='ready'?chooseRoad:null} dropName={dropName} tilted={view3d&&mapMode==='outdoor'} demo={stage==='outdoor'} key={`${venue.id}-${mapMode}`} venue={venue} route={route} mode={mapMode} currentNode={currentNode} floor={floor} pickup={pickup} progress={progress} gps={live.position} heading={mapMode==='indoor'&&stage==='indoor'?indoorHeading(route?.indoor.nodes||[],step):live.position?.heading??live.match?.heading} sensor={sensor} north={north} toggleNorth={()=>{if(north||!sensor&&!live.active&&!manual){enableSensor();setNorth(false)}else{setNorth(true);setSensor(false)}}} following={live.active||stage==='indoor'&&mapMode==='indoor'} onPick={p=>{if(picking==='drop-off')chooseDrop(p);else pickLocation(p)}} picking={mapMode==='outdoor'?picking:false}/>}
-              {!showArrow&&view3d&&mapMode==='indoor'&&<div className="map-bottom"><span>MBTA GTFS · 3D pathway schematic</span></div>}
+              {!showArrow&&view3d&&mapMode==='indoor'&&<div className="map-bottom"><span>{venue.source?.name||venue.name} · 3D pathway schematic</span></div>}
             </div><div className="journey-phases"><button className={stage==='outdoor'||stage==='ready'?'current':''} onClick={()=>setMapMode('outdoor')}><span><CarFront size={16}/></span><div><strong>01 <b>{t.outdoor}</b></strong><small>Pickup to entrance</small></div></button><div className="phase-connector"/><button className={stage==='indoor'||stage==='arrived'?'current':''} onClick={()=>setMapMode('indoor')}><span><Footprints size={16}/></span><div><strong>02 <b>{t.indoor}</b></strong><small>Entrance to destination</small></div></button><span className="seamless-label"><BadgeCheck size={15}/> One connected journey</span></div>
           </div>
           <div className="sheet" hidden={panel==='plan'&&!live.active}>
@@ -342,6 +360,17 @@ export default function App(){
             <button className="secondary" aria-label="Voice guidance" aria-pressed={voice} onClick={()=>{setVoice(!voice);window.speechSynthesis?.cancel()}}>{voice?<Volume2/>:<VolumeX/>}</button>
           </div>:guiding?<div className="turn">
             <strong aria-live="polite" className="live-instruction">{currentInstruction}</strong>
+            {manual&&stage==='indoor'&&<div className="position-choice">
+              <label>Position <select aria-label="Indoor positioning" value={tracking.mode} onChange={e=>{
+                if(e.target.value==='steps')enableSensor()
+                tracking.setMode(e.target.value)
+              }}>
+                <option value="off">Manual</option>
+                <option value="device">Live location</option>
+                {profile!=='wheelchair'&&<option value="steps">Step estimate</option>}
+              </select></label>
+              {tracking.label&&<small role="status">{tracking.label}</small>}
+            </div>}
             {!manual&&(stage==='arrived'
               ?<button className="primary" onClick={start}><Play size={17}/>Replay demo</button>
               :<button className="primary" onClick={()=>setRunning(r=>!r)}>{running?<Pause size={17}/>:<Play size={17}/>} {running?t.pause:t.resume}</button>)}
@@ -414,7 +443,11 @@ export default function App(){
       </section>
     </div></Modal>}
     {modal==='settings'&&<Modal title="Route preferences & simulation" onClose={()=>setModal('')}><div className="modal-body"><label className="setting-row"><span><strong>Verified accessibility only</strong><small>Step-free profiles require known width, slope and open status. The supplied GTFS may have no fully verified route.</small></span><input type="checkbox" checked={strict} onChange={e=>setStrict(e.target.checked)}/></label>{!inside&&<label className="setting-row"><span><strong>Designated drop-off bays only</strong><small>Exclude entrance-based demo candidates.</small></span><input type="checkbox" checked={designatedOnly} onChange={e=>setDesignatedOnly(e.target.checked)}/></label>}<h3>Simulate an elevator outage</h3><p>Blocking a facility recalculates the route and resets the demo. These toggles do not report real outages.</p><div className="elevator-list">{elevators.map(l=><label className="checkbox-row" key={l.id}><input type="checkbox" checked={blocked.includes(l.id)} onChange={e=>setBlocked(old=>e.target.checked?[...old,l.id]:old.filter(id=>id!==l.id))}/><Layers size={16}/>{l.name} unavailable</label>)}</div>{!elevators.length&&<p>No elevator pathways are included for this venue.</p>}<button className="secondary" onClick={()=>{setStrict(false);setDesignatedOnly(false);setBlocked([]);}}>Restore demo defaults</button></div></Modal>}
-    {modal==='data'&&<Modal title="Your venue network" onClose={()=>setModal('')}><div className="modal-body"><p>MBTA snapshot through December 12, 2026. Select an indoor map to plan a trip. Stations without pathways are available in outdoor search.</p><div className="data-stats"><div><strong>{venues.length}</strong><span>venues</span></div><div><strong>{venues.reduce((s,v)=>s+v.nodes.length,0)}</strong><span>nodes</span></div><div><strong>{venues.reduce((s,v)=>s+v.edges.length+(v.transfers?.length||0),0)}</strong><span>pathways</span></div></div><input type="search" className="venue-filter" placeholder="Find an indoor map" aria-label="Find an indoor map" value={venueFilter} onChange={e=>setVenueFilter(e.target.value)}/>
+    {modal==='manage'&&<Modal title="Venue manager" onClose={()=>setModal('')}>
+      <Suspense fallback={<p>Loading editor…</p>}><VenueManager managed={managed} commit={commitManaged} back={()=>setModal('data')}
+        open={v=>{setModal('');openStation(v)}}/></Suspense>
+    </Modal>}
+    {modal==='data'&&<Modal title="Your venue network" onClose={()=>setModal('')}><div className="modal-body"><button className="primary" onClick={()=>setModal("manage")}><Building2 size={18}/>Manage venues</button><p>MBTA snapshot through December 12, 2026. Select an indoor map to plan a trip. Stations without pathways are available in outdoor search.</p><div className="data-stats"><div><strong>{venues.length}</strong><span>venues</span></div><div><strong>{venues.reduce((s,v)=>s+v.nodes.length,0)}</strong><span>nodes</span></div><div><strong>{venues.reduce((s,v)=>s+v.edges.length+(v.transfers?.length||0),0)}</strong><span>pathways</span></div></div><input type="search" className="venue-filter" placeholder="Find an indoor map" aria-label="Find an indoor map" value={venueFilter} onChange={e=>setVenueFilter(e.target.value)}/>
       <div className="venue-list">{filteredStations.map(v=><button key={v.id} onClick={()=>{setModal('');setVenueFilter('');openStation(v)}}>
         <Building2 size={20}/><span><strong>{v.name}</strong><small>{v.nodes.length} nodes · {new Set(v.nodes.map(n=>n.level)).size} levels · {v.edges.length} pathways</small></span><ArrowUpRight size={16}/>
       </button>)}{!filteredStations.length&&<p>No matching indoor map.</p>}</div>

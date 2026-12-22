@@ -294,3 +294,6 @@
 .maps .venue-list button:hover{background:#edf7ee}
 .maps .venue-list button svg:last-child{margin-left:auto}
 .maps .venue-filter{width:100%;padding:12px;border-radius:10px;border:1px solid #95b3a7}
+.position-choice{display:flex;align-items:center;gap:8px;width:100%;font-size:.86rem;color:#194338}
+.position-choice select{border:1px solid #98b5a8;padding:7px;border-radius:9px;color:#124a38;background:white}
+.position-choice small{flex:1}
