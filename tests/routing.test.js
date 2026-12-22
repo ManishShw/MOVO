@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {indoorStations} from '../src/lib/stations.js';
 import {planJourney,shortestPath,validateVenue,instruction} from '../src/lib/routing.js';
 const node=(id,kind='waypoint',extra={})=>({id,name:id,kind,lat:42,lon:-71,level:0,wheelchair:true,...extra});
 const edge=(id,source,target,mode=1,length=10,extra={})=>({id,source,target,mode,length,bidirectional:false,width:1.5,slope:0,status:'open',...extra});
@@ -55,9 +56,32 @@ test('localized instructions keep source sign names',()=>{
   assert.match(instruction({mode:1,distance:20,sign:'Exit A'},{name:'Exit'},'bn'),/Exit A/);
 });
 const venues=JSON.parse(fs.readFileSync(new URL('../public/data/venues.json',import.meta.url),'utf8'));
-test('all supplied venues validate and all imported platforms have step-free candidates',()=>{
-  assert.equal(venues.length,4);
-  for(const v of venues){validateVenue(v);for(const n of v.nodes.filter(n=>n.kind==='platform')){const r=planJourney(v,n.id,'wheelchair',v);assert.ok(r,`${v.name}: ${n.name}`);assert.ok(r.indoor.edges.every(e=>![2,4].includes(e.mode)));}}
+test('MBTA snapshot covers every station and validates all platform paths',()=>{
+  const stops=JSON.parse(fs.readFileSync(new URL('../public/data/mbta-stops.json',import.meta.url),'utf8'))
+  assert.equal(venues.length,98)
+  assert.equal(new Set([...venues.map(v=>v.id),...stops.filter(s=>s.station).map(s=>s.stopId)]).size,275)
+  assert.equal(venues.reduce((n,v)=>n+v.edges.length+(v.transfers?.length||0),0),9431)
+  let stepFree=0,total=0
+  for(const v of venues){
+    validateVenue(v)
+    for(const n of v.nodes.filter(n=>n.kind==='platform')){
+      total++
+      assert.ok(planJourney(v,n.id,'standard',v),v.name+' '+n.name)
+      const r=planJourney(v,n.id,'wheelchair',v)
+      if(r){
+        stepFree++
+        assert.ok(r.indoor.edges.every(e=>![2,4].includes(e.mode)))
+      }
+    }
+  }
+  assert.deepEqual([total,stepFree],[387,366])
+})
+test('Park Street and Downtown Crossing preserve both transfer directions',()=>{
+  const pair=indoorStations(venues).find(v=>v.name==='Downtown Crossing ↔ Park Street')
+  for(const [a,b] of [['pktrm','dwnxg'],['dwnxg','pktrm']]){
+    const path=shortestPath(pair,'node-'+a+'-concourse','node-'+b+'-concourse','standard')
+    assert.equal(path.distance,142.3416)
+  }
 });
 test('real South Station changes gates by profile and reroutes elevator outage',()=>{
   const v=venues.find(v=>v.id==='place-sstat'),pickup={lat:v.lat+.008,lon:v.lon-.025};

@@ -289,3 +289,8 @@
 .inside-actions button{flex:1;min-height:44px}
 .inside-plan [role=status]:empty{display:none}
 @media(max-width:800px){.maps.panel-compact .sheet:has(.inside-plan){max-height:65dvh}}
+.maps .venue-list{max-height:36dvh;overflow:auto}
+.maps .venue-list button{display:flex;width:100%;text-align:left;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid #dae7de}
+.maps .venue-list button:hover{background:#edf7ee}
+.maps .venue-list button svg:last-child{margin-left:auto}
+.maps .venue-filter{width:100%;padding:12px;border-radius:10px;border:1px solid #95b3a7}

@@ -22,7 +22,7 @@ npm.cmd run preview
 
 ## Included behavior
 
-- Four imported venues: South Station, Back Bay, North Station, Harvard. 393 nodes and 1,989 directed pathways from the supplied MBTA archive.
+- The supplied MBTA snapshot through December 12, 2026 covers 275 stations. 98 have indoor graphs with 2,685 nodes, 9,429 internal pathways and two links between Downtown Crossing and Park Street. Search also includes the other 177 stations and 7,756 stops. Select the combined station entry in Indoor only for the connecting passage.
 - Wheelchair, limited-walking, visual-impairment, and unrestricted mobility profiles. Escort preference is recorded in-session; no assistance booking is made.
 - Drop-off candidate ranking combines OSRM road-network travel time and weighted indoor time/distance. A road travel-time matrix compares entrance approaches before requesting the winning route's full geometry and driving instructions. Destinations and profiles can select different entrances.
 - Directed pathway graph search with step, width, slope, closed-facility, and walking-distance constraints. Pareto labels preserve feasible shorter-distance paths when the quickest path exceeds the walking limit. Visual-impairment profiles prefer known tactile paths; this feed does not verify tactile coverage.
@@ -72,7 +72,7 @@ The feed reports validity through 2026-12-12. Update it before real-world evalua
 Import selected GTFS stations:
 
 ```powershell
-python scripts/import_gtfs.py ../MBTA_GTFS.zip --stations place-sstat place-bbsta place-north place-harsq
+python scripts/import_gtfs.py ../MBTA_GTFS.zip
 python scripts/import_gtfs.py path/to/new-feed.zip --all
 ```
 

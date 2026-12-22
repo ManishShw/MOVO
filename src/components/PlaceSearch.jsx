@@ -1,7 +1,13 @@
-import {useRef,useState,useEffect} from 'react'
+import {useRef,useState,useEffect,useMemo} from 'react'
 import {MapPin} from 'lucide-react'
 import {haversine} from '../lib/routing'
 const cache=new Map()
+let stopIndex
+function loadStops(){
+ return stopIndex??=fetch(import.meta.env.BASE_URL+'data/mbta-stops.json')
+  .then(r=>r.json()).then(rows=>rows.map(s=>({...s,term:s.name.toLowerCase()})))
+  .catch(()=>{stopIndex=null;return []})
+}
 export function nearby(point,venues){
  return venues.map(v=>({v,d:Math.min(haversine(point,v),...v.dropoffs.map(b=>haversine(point,b)))})).filter(x=>x.d<160).sort((a,b)=>a.d-b.d)[0]?.v
 }
@@ -26,12 +32,22 @@ export default function PlaceSearch({label,venues,selected,choose,map,children,o
   }
   return cancel
  },[key])
- const local=q.length>=2?venues.filter(v=>v.name.toLowerCase().includes(q.toLowerCase())):[]
+ const [stops,setStops]=useState([])
+ const searching=q.length>=2
+ useEffect(()=>{if(searching)loadStops().then(setStops)},[searching])
+ const term=q.toLowerCase()
+ const local=useMemo(()=>{
+  if(!searching)return []
+  const matches=stops.filter(s=>s.term.includes(term)||s.stopId.toLowerCase()===term)
+  const rank=s=>s.stopId.toLowerCase()===term?0:s.term===term?1:s.station?2:3
+  matches.sort((a,b)=>rank(a)-rank(b)||(origin?haversine(origin,a)-haversine(origin,b):0))
+  return [...venues.filter(v=>v.name.toLowerCase().includes(term)),...matches.slice(0,12)]
+ },[term,stops,venues,origin,searching])
  const parts=q.split(',').map(part=>part.trim())
  const point=parts.length===2&&parts.every(Boolean)&&Math.abs(Number(parts[0]))<=90&&Math.abs(Number(parts[1]))<=180
   ?{lat:Number(parts[0]),lon:Number(parts[1])}:null
  const choices=point?[{...point,name:q}]:[...local,...results]
- if(origin)choices.sort((a,b)=>haversine(origin,a)-haversine(origin,b))
+ if(origin)choices.sort((a,b)=>Number(!!b.id&&b.name.toLowerCase()===term)-Number(!!a.id&&a.name.toLowerCase()===term)||haversine(origin,a)-haversine(origin,b))
  function select(place){
   clear('')
   choose(place)
@@ -78,7 +94,7 @@ export default function PlaceSearch({label,venues,selected,choose,map,children,o
   {status&&!local.length&&<p role="status">{status}</p>}
   {origin&&choices.length>0&&!point&&<small>Nearest first · Straight-line distance from {fromGPS?'you':'pickup'}</small>}
   <div id={label+"-results"} className="choices" aria-live="polite">{choices.map((p,i)=><button key={i} onClick={()=>select(point||p)}>
-   <MapPin size={17}/><span>{p.name}{p.id?' · Indoor map available':''}</span>
+   <MapPin size={17}/><span>{p.name}{p.id?' · Indoor map available':p.stopId?p.station?' · MBTA station':' · MBTA stop '+p.stopId:''}</span>
    {origin&&<small className="place-distance">{distanceText(haversine(origin,p))}</small>}
   </button>)}</div>
   {children}

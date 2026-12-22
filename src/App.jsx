@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Accessibility, Search, ArrowLeft, ArrowUpRight, AudioLines, BadgeCheck, Building2, CarFront, Check, ChevronDown, CircleHelp, Compass, Database, Download, Eye, Footprints, Globe2, Layers, Leaf, MapPin, Navigation, Pause, PersonStanding, Play, RotateCcw, Route, Settings2, ShieldCheck, SlidersHorizontal, TrainFront, Upload, Users, Volume2, VolumeX, X } from 'lucide-react';
 import { loadVenues } from './lib/data';
 import IndoorPlan,{indoorTitle} from './components/IndoorPlan'
+import {indoorStations} from './lib/stations'
 import { instruction, validateVenue, shortestPath } from './lib/routing';
 import { strings } from './lib/i18n';
 import {usePlaceName} from './lib/usePlaceName'
@@ -51,7 +52,10 @@ export default function App(){
   const [pickupPlace,setPickupPlace]=useState(null)
   const [drop,setDrop]=useState(null),[north,setNorth]=useState(false)
   const [bayId,setBay]=useState(null),[original,setOriginal]=useState(null)
-  const station=venues.find(v=>v.id===venueId)||emptyMap
+  const stations=useMemo(()=>indoorStations(venues),[venues])
+  const [venueFilter,setVenueFilter]=useState('')
+  const filteredStations=stations.filter(v=>v.name.toLowerCase().includes(venueFilter.trim().toLowerCase()))
+  const station=venues.find(v=>v.id===venueId)||stations.find(v=>v.id===venueId)||emptyMap
   const venue=useMemo(()=>drop?{...drop,roadOnly:true,id:'outdoor',nodes:[],edges:[],dropoffs:[{...drop,id:'destination'}]}:station,[drop,station])
   const suggestion=drop&&nearby(drop,venues)
   const browsing=venue===emptyMap
@@ -61,7 +65,6 @@ export default function App(){
   const hasIndoor=!!(!roadOnly&&destination&&venue?.edges.length&&venue.dropoffs.length)
   const [insideFrom,setInsideFrom]=useState(null)
   const inside=insideFrom!==null
-  const stations=useMemo(()=>venues.filter(v=>v.nodes.length>1&&v.edges.length),[venues])
   const {chooseRoad,route:driveRoute,roadLoading,roadError,retryRoad}=useRoadJourney(venue,target,profile,pickup,{bayId,blocked,strict,designatedOnly,maxDistance:profile==='senior'?maxWalk:Infinity},!!pickup&&!browsing&&!inside)
   const insideRoute=useMemo(()=>{
     if(!insideFrom||!target||insideFrom===target)return null
@@ -320,7 +323,7 @@ export default function App(){
             {panel==='where'?<button className="quick-edit" onClick={()=>show('origin')}><Navigation size={16}/><span>{pickupName||'Choose pickup'}</span></button>:<button className="secondary" onClick={()=>{locate();show(browsing?'where':'compact')}}>Use my location</button>}
           </div>:browsing?<div className="browse-trip">
             <button className="quick-edit" onClick={()=>show('where')}><Search size={19}/>Where to?</button>
-            {!!stations.length&&<button className="quick-edit" onClick={()=>openStation(stations[0])}><Building2 size={19}/>{indoorTitle(language)}</button>}
+            {!!stations.length&&<button className="quick-edit" onClick={()=>openStation(stations.find(v=>v.id==='place-sstat')||stations[0])}><Building2 size={19}/>{indoorTitle(language)}</button>}
             <small>{pickup?pickupName:locating?'Finding your location…':gpsNote||'Choose a pickup'}</small>
             <div><button className="secondary" onClick={()=>pin(pickup?'drop-off':'pickup')}><MapPin size={16}/>Pin {pickup?'drop-off':'pickup'}</button>
             {venues.some(v=>v.id==='place-sstat')&&<button className="secondary" onClick={demo}>Try demo</button>}</div>
@@ -411,7 +414,11 @@ export default function App(){
       </section>
     </div></Modal>}
     {modal==='settings'&&<Modal title="Route preferences & simulation" onClose={()=>setModal('')}><div className="modal-body"><label className="setting-row"><span><strong>Verified accessibility only</strong><small>Step-free profiles require known width, slope and open status. The supplied GTFS may have no fully verified route.</small></span><input type="checkbox" checked={strict} onChange={e=>setStrict(e.target.checked)}/></label>{!inside&&<label className="setting-row"><span><strong>Designated drop-off bays only</strong><small>Exclude entrance-based demo candidates.</small></span><input type="checkbox" checked={designatedOnly} onChange={e=>setDesignatedOnly(e.target.checked)}/></label>}<h3>Simulate an elevator outage</h3><p>Blocking a facility recalculates the route and resets the demo. These toggles do not report real outages.</p><div className="elevator-list">{elevators.map(l=><label className="checkbox-row" key={l.id}><input type="checkbox" checked={blocked.includes(l.id)} onChange={e=>setBlocked(old=>e.target.checked?[...old,l.id]:old.filter(id=>id!==l.id))}/><Layers size={16}/>{l.name} unavailable</label>)}</div>{!elevators.length&&<p>No elevator pathways are included for this venue.</p>}<button className="secondary" onClick={()=>{setStrict(false);setDesignatedOnly(false);setBlocked([]);}}>Restore demo defaults</button></div></Modal>}
-    {modal==='data'&&<Modal title="Your venue network" onClose={()=>setModal('')}><div className="modal-body"><p>Real indoor connectivity from your MBTA archive. Add another station, hospital, or mall using the same versioned graph format.</p><div className="data-stats"><div><strong>{venues.length}</strong><span>venues</span></div><div><strong>{venues.reduce((s,v)=>s+v.nodes.length,0)}</strong><span>nodes</span></div><div><strong>{venues.reduce((s,v)=>s+v.edges.length,0)}</strong><span>pathways</span></div></div><div className="venue-list">{venues.map(v=><div key={v.id}><Building2 size={20}/><div><strong>{v.name}</strong><small>{v.nodes.length} nodes · {new Set(v.nodes.map(n=>n.level)).size} levels · {v.edges.length} pathways</small></div><Check size={16}/></div>)}</div><div className="modal-actions"><button className="primary" onClick={()=>fileInput.current.click()}><Upload size={17}/> Import venue JSON</button><button className="secondary" disabled={roadOnly} onClick={exportVenue}><Download size={17}/> Export current venue</button></div><p>Imports are validated and kept for this session. PostgreSQL/Supabase storage is supported through the included schema and server importer. Current source: <strong>{source}</strong>.</p>{note&&<p>{note}</p>}<p className="source-version">{venue?.source?.version}</p></div></Modal>}
+    {modal==='data'&&<Modal title="Your venue network" onClose={()=>setModal('')}><div className="modal-body"><p>MBTA snapshot through December 12, 2026. Select an indoor map to plan a trip. Stations without pathways are available in outdoor search.</p><div className="data-stats"><div><strong>{venues.length}</strong><span>venues</span></div><div><strong>{venues.reduce((s,v)=>s+v.nodes.length,0)}</strong><span>nodes</span></div><div><strong>{venues.reduce((s,v)=>s+v.edges.length+(v.transfers?.length||0),0)}</strong><span>pathways</span></div></div><input type="search" className="venue-filter" placeholder="Find an indoor map" aria-label="Find an indoor map" value={venueFilter} onChange={e=>setVenueFilter(e.target.value)}/>
+      <div className="venue-list">{filteredStations.map(v=><button key={v.id} onClick={()=>{setModal('');setVenueFilter('');openStation(v)}}>
+        <Building2 size={20}/><span><strong>{v.name}</strong><small>{v.nodes.length} nodes · {new Set(v.nodes.map(n=>n.level)).size} levels · {v.edges.length} pathways</small></span><ArrowUpRight size={16}/>
+      </button>)}{!filteredStations.length&&<p>No matching indoor map.</p>}</div>
+      <div className="modal-actions"><button className="primary" onClick={()=>fileInput.current.click()}><Upload size={17}/> Import venue JSON</button><button className="secondary" disabled={roadOnly} onClick={exportVenue}><Download size={17}/> Export current venue</button></div><p>Imports are validated and kept for this session. PostgreSQL/Supabase storage is supported through the included schema and server importer. Current source: <strong>{source}</strong>.</p>{note&&<p>{note}</p>}<p className="source-version">{venue?.source?.version}</p></div></Modal>}
     {modal==='about'&&<Modal title="One journey. The right entrance." onClose={()=>setModal('')}><div className="modal-body how-it-works"><div><CarFront/><h3>Start with your indoor destination</h3><p>MOVO compares entrance candidates by OSM-based driving time and mobility-weighted indoor travel, instead of sending everyone to the same pin.</p></div><div><Accessibility/><h3>Find a path that fits</h3><p>Wheelchair and limited-walking profiles exclude stairs and escalators. Known widths, slopes, direction restrictions, closed facilities, and walking limits are respected.</p></div><div><Compass/><h3>Continue inside</h3><p>Explore the imported pathways in 2D or 3D, follow landmark instructions, and confirm your position at a checkpoint. The demo automatically transitions at the entrance.</p></div><p>This is a planning prototype. Outdoor maps and driving routes use OpenStreetMap and OSRM. The animation is simulated, and curbside stopping and indoor accessibility still require verification. Start follows outdoor GPS while the page is open. Confirm the entrance to continue manually indoors. The venue geometry is a pathway schematic. BLE, Wi-Fi localization, live facility feeds, and assistance booking are not connected.</p></div></Modal>}
   </div>;
 }
