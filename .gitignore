@@ -1,9 +1,14 @@
 node_modules/
 dist/
+coverage/
 .env
 .env.*
 !.env.example
 *.log
+*.log.*
 test-results/
 playwright-report/
 .openai/local/
+.DS_Store
+Thumbs.db
+Desktop.ini
